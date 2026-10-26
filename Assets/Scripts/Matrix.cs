@@ -3,9 +3,9 @@ using UnityEngine;
 public class Matrix : MonoBehaviour
 {
 	// Start is called once before the first execution of Update after the MonoBehaviour is created
-	void Start()
+	private void Start()
 	{
-		Matrix4x4 Origin = new Matrix4x4(
+		var Origin = new Matrix4x4(
 			new Vector4(1, 0, 0, 0),
 			new Vector4(0, 1, 0, 0),
 			new Vector4(0, 0, 1, 0),
@@ -13,8 +13,8 @@ public class Matrix : MonoBehaviour
 		);
 		transform.position = Origin.GetColumn(3);
 		Debug.Log(gameObject.transform.position);
-		
-		Matrix4x4 Move = new Matrix4x4(
+
+		var Move = new Matrix4x4(
 			new Vector4(1, 0, 0, 0),
 			new Vector4(0, 1, 0, 0),
 			new Vector4(0, 0, 1, 0),

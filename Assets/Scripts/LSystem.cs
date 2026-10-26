@@ -4,16 +4,18 @@ using UnityEngine;
 
 public class LSystem : MonoBehaviour
 {
-	private string axiom = "X";
-	private int n = 6;
 	private float angle = 40.0f;
+	private readonly string axiom = "X";
 	private string currentString = "";
-	private Dictionary<char, string> rules = new Dictionary<char, string>();
-	private Stack<TransformInfo> transformStack = new Stack<TransformInfo>();
-	private bool isGenerating = false;
+	private bool isGenerating;
 	private float length = 5.0f;
+	private readonly int n = 6;
+	private readonly Dictionary<char, string> rules = new();
+
+	private readonly Stack<TransformInfo> transformStack = new();
+
 	// Start is called once before the first execution of Update after the MonoBehaviour is created
-	void Start()
+	private void Start()
 	{
 		angle = 25f;
 		length = 10.0f;
@@ -21,66 +23,65 @@ public class LSystem : MonoBehaviour
 		rules.Add('X', "F+[[X]-X]-F[-FX]+X");
 		rules.Add('F', "FF");
 		currentString = axiom;
-		for (int genNum = 0; genNum < n; genNum++)
-		{
-			GenChar();
-		}
+		for (var genNum = 0; genNum < n; genNum++) GenChar();
 		DrawChar();
 	}
-	void GenChar()
+
+	private void GenChar()
 	{
-		string newString = "";
-		char[] stringChar = currentString.ToCharArray();
-		for (int i = 0; i < stringChar.Length; i++)
+		var newString = "";
+		var stringChar = currentString.ToCharArray();
+		for (var i = 0; i < stringChar.Length; i++)
 		{
-			char currentChar = stringChar[i];
+			var currentChar = stringChar[i];
 			if (rules.ContainsKey(currentChar))
-			{
 				newString += rules[currentChar];
-			}
 			else
-			{
 				newString += currentChar.ToString();
-			}
 		}
+
 		currentString = newString;
 		Debug.Log(currentString);
 	}
-	
-	void DrawChar()
+
+	private void DrawChar()
 	{
-		char[] stringChar = currentString.ToCharArray();
-		for (int i = 0; i < stringChar.Length; i++)
+		var stringChar = currentString.ToCharArray();
+		for (var i = 0; i < stringChar.Length; i++)
 		{
-			char curChar = stringChar[i];
+			var curChar = stringChar[i];
 			if (curChar == 'F')
 			{
 				// move forward
-				Vector3 initPosition = transform.position;
+				var initPosition = transform.position;
 				transform.Translate(Vector3.up * length);
 				Debug.DrawLine(initPosition, transform.position, Color.white, 10000.0f, false); //
 			}
 			else if (curChar == '+') // 회전
 			{
-				transform.Rotate(new Vector3(Random.Range(-angle, angle), Random.Range(-angle, angle), Random.Range(-angle, angle)));
-			}else if (curChar == '-') // 회전
+				transform.Rotate(new Vector3(Random.Range(-angle, angle), Random.Range(-angle, angle),
+					Random.Range(-angle, angle)));
+			}
+			else if (curChar == '-') // 회전
 			{
-				transform.Rotate(new Vector3(Random.Range(angle, -angle), Random.Range(angle, -angle), Random.Range(angle, -angle)));
+				transform.Rotate(new Vector3(Random.Range(angle, -angle), Random.Range(angle, -angle),
+					Random.Range(angle, -angle)));
 			}
 			else if (curChar == '[')
 			{
-				TransformInfo ti = new TransformInfo();
+				var ti = new TransformInfo();
 				ti.position = transform.position;
 				ti.rotation = transform.rotation;
 				transformStack.Push(ti);
 			}
 			else if (curChar == ']')
 			{
-				TransformInfo ti = transformStack.Pop();
+				var ti = transformStack.Pop();
 				transform.position = ti.position;
 				transform.rotation = ti.rotation;
 			}
 		}
+
 		isGenerating = false;
 	}
 }

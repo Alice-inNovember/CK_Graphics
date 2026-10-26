@@ -12,7 +12,7 @@ public static class ExamShaderValidation
     {
         int errors = 0;
         int checkedCount = 0;
-        foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/Shader/ExamPrep" }))
+        foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/Shader" }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
@@ -36,7 +36,7 @@ public static class ExamShaderValidation
             checkedCount++;
             Debug.Log("EXAM_SHADER_CHECKED " + shader.name);
         }
-        if (checkedCount != 5) throw new Exception("Expected 5 exam shaders, found " + checkedCount);
+        if (checkedCount != 7) throw new Exception("Expected 7 shaders, found " + checkedCount);
         string result = $"Checked {checkedCount} shaders; errors={errors}; API={SystemInfo.graphicsDeviceType}";
         Directory.CreateDirectory("Library");
         File.WriteAllText("Library/ExamShaderValidation.txt", result);

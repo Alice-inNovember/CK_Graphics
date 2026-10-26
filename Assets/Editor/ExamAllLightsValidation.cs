@@ -30,7 +30,7 @@ public static class ExamAllLightsValidation
             }
             var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             SceneManager.MoveGameObjectToScene(sphere, scene);
-            material = new Material(Shader.Find("ExamPrep/05_AllUnityLights"));
+            material = new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shader/ExamPrep/05_AllUnityLights.shader"));
             material.SetFloat("_AmbientStrength", 0);
             material.SetFloat("_SpecularStrength", 0);
             material.SetFloat("_NormalStrength", 0);
@@ -85,28 +85,54 @@ public static class ExamAllLightsValidation
             }
             Directory.CreateDirectory("Library/ExamLightsValidation");
             string report = "";
-            foreach (string assetName in new[] { "Mobile", "PC" })
+            foreach (string shaderPath in new[] {
+                "Assets/Shader/ExamPrep/01_Phong.shader",
+                "Assets/Shader/ExamPrep/02_TextureBlend.shader",
+                "Assets/Shader/ExamPrep/03_NormalMap.shader",
+                "Assets/Shader/ExamPrep/04_LitVariants.shader",
+                "Assets/Shader/ExamPrep/05_AllUnityLights.shader",
+                "Assets/Shader/SimplePhongShader.shader",
+                "Assets/Shader/SimplePhongTextureShader.shader" })
             {
-                var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/" + assetName + "_RPAsset.asset");
-                if (pipeline == null) throw new Exception("Missing validation pipeline: " + assetName);
-                QualitySettings.renderPipeline = pipeline;
-                GraphicsSettings.defaultRenderPipeline = pipeline;
-                Render(0); // 파이프라인 초기화.
-                Vector3 baseline = Render(0);
-                if (baseline.magnitude > 0.001f) throw new Exception("Nonzero no-light baseline: " + baseline);
-                Vector3 sum = Vector3.zero;
-                for (int i = 0; i < lights.Length; i++)
+                material.shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+                material.SetFloat("_AmbientStrength", 0);
+                material.SetFloat("_SpecularStrength", 0);
+                if (material.HasProperty("_NormalStrength")) material.SetFloat("_NormalStrength", 0);
+                if (material.HasProperty("_LightMode")) material.SetFloat("_LightMode", 0);
+                foreach (string assetName in new[] { "Mobile", "PC" })
                 {
-                    Vector3 single = Render(1 << i);
-                    if (single.magnitude < 0.005f) throw new Exception(assetName + " light did not illuminate: " + lights[i].name + " " + single);
-                    sum += single;
-                    report += $"{assetName} {lights[i].name}: {single.ToString("F5")}\n";
+                    report += $"Shader={material.shader.name}\n";
+                    var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/" + assetName + "_RPAsset.asset");
+                    if (pipeline == null) throw new Exception("Missing validation pipeline: " + assetName);
+                    QualitySettings.renderPipeline = pipeline;
+                    GraphicsSettings.defaultRenderPipeline = pipeline;
+                    Render(0); // 파이프라인 초기화.
+                    Vector3 baseline = Render(0);
+                    if (baseline.magnitude > 0.001f) throw new Exception("Nonzero no-light baseline: " + baseline);
+                    Vector3 sum = Vector3.zero;
+                    for (int i = 0; i < lights.Length; i++)
+                    {
+                        Vector3 single = Render(1 << i);
+                        if (single.magnitude < 0.005f) throw new Exception(assetName + " light did not illuminate: " + lights[i].name + " " + single);
+                        sum += single;
+                        report += $"{assetName} {lights[i].name}: {single.ToString("F5")}\n";
+                    }
+                    Vector3 combined = Render(15);
+                    float relativeError = (combined - sum).magnitude / Mathf.Max(sum.magnitude, 0.001f);
+                    if (relativeError > 0.02f) throw new Exception($"{assetName} accumulation error {relativeError}: {combined} vs {sum}");
+                    // 범위 밖 Point와 반대 방향 Spot은 표면을 비추지 않아야 한다.
+                    float oldRange = lights[1].range;
+                    lights[1].range = 0.1f;
+                    if (Render(2).magnitude > 0.001f) throw new Exception("Point range attenuation failed");
+                    lights[1].range = oldRange;
+                    Quaternion oldRotation = lights[2].transform.rotation;
+                    lights[2].transform.forward = lights[2].transform.position.normalized;
+                    if (Render(4).magnitude > 0.001f) throw new Exception("Spot cone attenuation failed");
+                    lights[2].transform.rotation = oldRotation;
+                    Render(15);
+                    File.WriteAllBytes("Library/ExamLightsValidation/" + material.shader.name.Replace("/", "_") + "_" + assetName + ".png", pixels.EncodeToPNG());
+                    report += $"{assetName} combined={combined.ToString("F5")} sum={sum.ToString("F5")} relativeError={relativeError:F6}\n";
                 }
-                Vector3 combined = Render(15);
-                float relativeError = (combined - sum).magnitude / Mathf.Max(sum.magnitude, 0.001f);
-                if (relativeError > 0.02f) throw new Exception($"{assetName} accumulation error {relativeError}: {combined} vs {sum}");
-                File.WriteAllBytes("Library/ExamLightsValidation/" + assetName + ".png", pixels.EncodeToPNG());
-                report += $"{assetName} combined={combined.ToString("F5")} sum={sum.ToString("F5")} relativeError={relativeError:F6}\n";
             }
             File.WriteAllText("Library/ExamLightsValidation/result.txt", report);
             Debug.Log("EXAM_LIGHT_RENDER_PASS\n" + report);

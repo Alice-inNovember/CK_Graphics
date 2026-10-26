@@ -1,5 +1,4 @@
 using UnityEngine;
-using System.Collections.Generic;
 
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class SimpleCube : MonoBehaviour
@@ -9,16 +8,6 @@ public class SimpleCube : MonoBehaviour
 	[SerializeField] private float zSize = 1f;
 
 	private Mesh mesh;
-
-	private void Start()
-	{
-		Generate();
-	}
-
-	private void OnValidate()
-	{
-		Generate();
-	}
 
 	public float XSize
 	{
@@ -59,6 +48,16 @@ public class SimpleCube : MonoBehaviour
 		}
 	}
 
+	private void Start()
+	{
+		Generate();
+	}
+
+	private void OnValidate()
+	{
+		Generate();
+	}
+
 	private void Generate()
 	{
 		mesh = new Mesh();
@@ -67,20 +66,20 @@ public class SimpleCube : MonoBehaviour
 		var zHalf = zSize / 2f;
 
 		// 8개의 정점 (Position)
-		Vector3[] vertices = new Vector3[]
+		var vertices = new[]
 		{
-			new Vector3(-xHalf, 0f, -zHalf),    // 0: 좌-하-후
-			new Vector3(+xHalf, 0f, -zHalf),    // 1: 우-하-후
-			new Vector3(+xHalf, 0f, +zHalf),    // 2: 우-하-전
-			new Vector3(-xHalf, 0f, +zHalf),    // 3: 좌-하-전
+			new Vector3(-xHalf, 0f, -zHalf), // 0: 좌-하-후
+			new Vector3(+xHalf, 0f, -zHalf), // 1: 우-하-후
+			new Vector3(+xHalf, 0f, +zHalf), // 2: 우-하-전
+			new Vector3(-xHalf, 0f, +zHalf), // 3: 좌-하-전
 			new Vector3(-xHalf, ySize, -zHalf), // 4: 좌-상-후
 			new Vector3(+xHalf, ySize, -zHalf), // 5: 우-상-후
 			new Vector3(+xHalf, ySize, +zHalf), // 6: 우-상-전
-			new Vector3(-xHalf, ySize, +zHalf)  // 7: 좌-상-전
+			new Vector3(-xHalf, ySize, +zHalf) // 7: 좌-상-전
 		};
 
 		// 8개 정점에 대한 기본 UV (0~1 매핑)
-		Vector2[] uv = new Vector2[]
+		var uv = new[]
 		{
 			new Vector2(0f, 0f),
 			new Vector2(1f, 0f),
@@ -93,7 +92,7 @@ public class SimpleCube : MonoBehaviour
 		};
 
 		// 6개 면 (각 면당 삼각형 2개 = 총 12개 삼각형 / 36개 인덱스)
-		int[] triangles = new int[]
+		var triangles = new[]
 		{
 			// 앞면 (+Z)
 			3, 2, 6,

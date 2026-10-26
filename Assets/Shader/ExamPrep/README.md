@@ -10,7 +10,7 @@ Unity 6000.3 / URP 17용 ShaderLab + HLSL이다. 실제 출제 문제를 아는 
 - `05_AllUnityLights.shader`: Unity의 Directional·Point·Spot을 동시에 합산. 04의 텍스처·노말·효과 기능도 포함.
 - `04_LitVariants.shader`: 03 + 마스크/스크롤/Blinn-Phong/툰/림/발광/클리핑/점광/스폿/디버그.
 
-각 파일은 완성된 독립 셰이더다. 다른 시험용 파일이나 `ManualPhongLight.cs`가 필요 없다. Unity의 Material Shader 메뉴에서는 `ExamPrep/...`로 선택한다. 기존 `Custom/Shader` 파일과 기존 씬은 수정하지 않았다.
+각 파일은 완성된 독립 셰이더다. 다른 시험용 파일이나 `ManualPhongLight.cs`가 필요 없다. Unity의 Material Shader 메뉴에서는 `ExamPrep/...`로 선택한다. 기존 수업 셰이더 두 개도 Unity 다중 광원에 연결했다. `SimplePhongShader`는 `Custom/Shader`, `SimplePhongTextureShader`는 `Custom/PhongTexture`로 구분한다. 기존 Material의 shader GUID 참조는 유지된다. 기존 씬은 수정하지 않았다.
 
 ## 시험장 사용 순서
 
@@ -38,6 +38,7 @@ Unity 6000.3 / URP 17용 ShaderLab + HLSL이다. 실제 출제 문제를 아는 
 ```hlsl
 float3 N = normalize(IN.normalWS);
 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+// 한 광원의 계산. 실제 파일에서는 EvaluateLight를 모든 광원에 호출한다.
 Light mainLight = GetMainLight();
 float3 L = mainLight.direction;
 float kd = saturate(dot(N, L));
@@ -153,7 +154,7 @@ Alpha Clip을 켜면 혼합된 텍스처 알파 × Base Color 알파가 Cutoff�
 
 ### 11. 점광의 위치·거리·범위에 따라 퐁 조명을 계산하라
 
-04에서 Light Source를 Point로 선택한다. Manual Light World Position은 월드 위치, Range는 최대 거리다. Attenuation XYZ는 강의의 a0,a1,a2다.
+04에서 Light Source를 ManualPoint로 선택한다. Manual Light World Position은 월드 위치, Range는 최대 거리다. Attenuation XYZ는 강의의 a0,a1,a2다.
 
 ```hlsl
 float3 toLight = Q - P;
@@ -168,7 +169,7 @@ color = ambient + (diffuse + specular) * att;
 
 ### 12. 스폿광을 구현하라
 
-04에서 Light Source를 Spot으로 선택한다. Forward는 **광원에서 빛이 진행하는 방향**, Spot Half Angle은 원뿔의 반각이다. 예를 들어 `(0,3,0)`에서 아래를 비추면 Forward `(0,-1,0)`을 쓴다.
+04에서 Light Source를 ManualSpot으로 선택한다. Forward는 **광원에서 빛이 진행하는 방향**, Spot Half Angle은 원뿔의 반각이다. 예를 들어 `(0,3,0)`에서 아래를 비추면 Forward `(0,-1,0)`을 쓴다.
 
 ```hlsl
 float cosAngle = dot(-L, normalize(forward));
@@ -183,7 +184,7 @@ float spot = cosAngle > cos(radians(halfAngle))
 - 텍스처 + 노말 + 림: 04, Normal Strength=1, Rim Strength=1.
 - 마스크 혼합 + 노말: 04, Blend=1, Mask 지정, Normal Map 지정.
 - 툰 + 림: 04, Toon 켜기, Specular Strength=0 또는 하이라이트 step 추가, Rim Strength 조절.
-- 점광 + 노말 + 반사광: 04, Light Source=Point. N 계산 이후 L 계산, 이후 공통 조명식을 유지.
+- 점광 + 노말 + 반사광: 04, Light Source=ManualPoint. N 계산 이후 L 계산, 이후 공통 조명식을 유지.
 - 스크롤하는 발광: Emission의 UV에만 시간 이동을 추가. 표면색/노말 UV는 고정.
 
 ## 고장났을 때 확인 순서
@@ -198,9 +199,9 @@ float spot = cosAngle > cos(radians(halfAngle))
 
 ## 범위와 검증
 
-01~04는 교육용 단일 Forward 패스다. PBR Lit, 그림자 생성/수신, 추가 Unity 광원 합산, 라이트맵, Fog, GPU Instancing은 구현하지 않았다. 기본 모드는 주 방향광 한 개만 읽고 수동 Point/Spot은 그 광원을 대체한다.
+01~05와 기존 수업 셰이더 두 개는 Unity 실시간 Directional·Point·Spot을 합산하는 교육용 단일 Forward 패스다. Forward / Forward+를 지원한다. PBR Lit, 그림자 생성/수신, 라이트맵, Fog, GPU Instancing은 구현하지 않았다. 04의 기본 UnityAllLights 모드는 전체 광원을 합산하고, ManualPoint/ManualSpot 선택 시 수업 수식의 수동 광원 하나로 대체한다.
 
-Unity 메뉴 `Tools > Exam Prep > Validate shaders`는 다섯 셰이더를 임포트하고 현재 그래픽 API에서 `Material.SetPass(0)` 및 ShaderUtil 오류를 확인한다. 결과는 `Library/ExamShaderValidation.txt`에 남는다. 다른 프로젝트로 가져갈 때는 다섯 `.shader`만 복사해도 되며 검증 메뉴를 원하면 `Assets/Editor/ExamShaderValidation.cs`도 가져간다.
+Unity 메뉴 `Tools > Exam Prep > Validate shaders`는 수업용 두 개와 예상문제 다섯 개, 총 7개 셰이더를 임포트하고 현재 그래픽 API에서 `Material.SetPass(0)` 및 ShaderUtil 오류를 확인한다. 결과는 `Library/ExamShaderValidation.txt`에 남는다. 다른 프로젝트로 가져갈 때는 다섯 `.shader`만 복사해도 되며 검증 메뉴를 원하면 `Assets/Editor/ExamShaderValidation.cs`도 가져간다.
 
 명령행 재검증은 프로젝트를 Unity에서 닫은 상태로 실행한다.
 
@@ -216,7 +217,7 @@ Unity 메뉴 `Tools > Exam Prep > Validate shaders`는 다섯 셰이더를 임�
 
 ## Unity의 모든 실시간 광원을 함께 받기: 05_AllUnityLights
 
-Unity Material에서 `ExamPrep/05_AllUnityLights`를 선택한다. 씬에 실제 Directional Light, Point Light, Spot Light를 배치하면 동시에 반응한다. 별도 광원 전달 스크립트나 Manual Light 속성은 필요 없다. 04는 시험 수식을 직접 구현하는 선택형, 05는 엔진이 전달하는 여러 광원을 합산하는 버전이다.
+Unity Material에서 `ExamPrep/05_AllUnityLights`를 선택한다. 씬에 실제 Directional Light, Point Light, Spot Light를 배치하면 동시에 반응한다. 별도 광원 전달 스크립트나 Manual Light 속성은 필요 없다. 01~05 모두 엔진이 전달하는 여러 광원을 합산한다. 04는 추가로 수업 수식을 직접 구현하는 수동 광원 모드가 있다. 05는 Unity 광원 합산만 남긴 종합본이다.
 
 ### 설정과 조합
 
@@ -245,4 +246,22 @@ LIGHT_LOOP_END
 
 ### 실제 합산 검증
 
-`Tools > Exam Prep > Validate Unity light accumulation`은 임시 preview scene에서 빨강 Directional, 초록 Point, 파랑 Spot, 추가 Directional을 하나씩 켰을 때와 모두 켰을 때를 렌더링한다. Mobile Forward와 PC Forward+ 각각에서 각 광원이 실제로 밝히는지, 선형 색상 합의 오차가 2% 이하인지 확인한다. 기존 씬은 저장하거나 바꾸지 않으며 임시 파이프라인 선택은 검사 후 복원한다. 결과와 렌더 이미지는 `Library/ExamLightsValidation/`에 저장한다.
+`Tools > Exam Prep > Validate Unity light accumulation`은 임시 preview scene에서 빨강 Directional, 초록 Point, 파랑 Spot, 추가 Directional을 하나씩 켰을 때와 모두 켰을 때를 렌더링한다. 7개 셰이더 모두 Mobile Forward와 PC Forward+ 각각에서 각 광원이 실제로 밝히는지, 선형 색상 합의 오차가 2% 이하인지 확인한다. 기존 씬은 저장하거나 바꾸지 않으며 임시 파이프라인 선택은 검사 후 복원한다. 결과와 렌더 이미지는 `Library/ExamLightsValidation/`에 저장한다.
+
+
+## 시험 당일 수정할 위치
+
+모든 파일은 자체 완결형이다. include를 추가로 복사할 필요 없이 원하는 `.shader` 하나를 복사한다.
+
+- 표면색 문제는 Frag의 `[A]`에서 `albedo`를 수정한다. 두 텍스처 혼합, 곱셈, 마스크, UV 효과를 여기서 조합한다.
+- 노말 문제는 `[B]`에서 `N`을 수정한다. 이후 모든 광원의 diffuse와 specular가 같은 N을 사용한다.
+- 반사 모델 문제는 `EvaluateLight`를 수정한다. Lambert는 specular를 0으로, Blinn은 R·V 대신 H·N으로 바꾼다.
+- 다중 광원은 `[D/E]`를 그대로 둔다. `GetMainLight` 한 번만 계산하면 Point/Spot을 놓친다. Forward+는 추가 Directional 루프와 `LIGHT_LOOP_BEGIN`이 모두 필요하다.
+- 림·발광은 `[F]`에서 더한다. 광원 루프 안에 넣으면 광원이 많을수록 중복해서 밝아진다.
+
+확인 순서는 Ambient Strength=0, Specular Strength=0으로 설정하고 빨강 Directional, 초록 Point, 파랑 Spot을 하나씩 켠 뒤 함께 켜는 것이다. Point의 Range를 줄이거나 Spot을 반대로 회전했을 때 해당 색이 사라지는지도 확인한다. 모든 Light는 Realtime으로 설정한다. 일반 Unity Light 컴포넌트를 쓰며 `ManualPhongLight` 컴포넌트는 필요 없다.
+
+주의: 기존 수업 셰이더의 specular도 예상문제와 같이 albedo와 별도로 더한다. 이전처럼 텍스처색으로 반사광까지 착색하는 문제가 나오면 `EvaluateLight`의 specular에 `albedo`를 곱한다.
+
+
+2026-10-26 검증: Unity 6000.3.25f1 / Metal에서 7개 셰이더의 컴파일 오류 0개. 각 셰이더를 Mobile Forward와 PC Forward+로 렌더링한 총 14개 경우에서 개별 광원 합과 동시 점등 결과의 상대 오차는 약 0.000001이었다. Point 범위 밖과 Spot 원뿔 밖의 소등 검사도 통과했다. 이 검사는 기본 diffuse의 광원 전달·합산을 검증하며 텍스처/노말/효과의 모든 속성 조합을 검증하지는 않는다.
