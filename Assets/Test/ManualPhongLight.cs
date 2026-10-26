@@ -11,7 +11,8 @@ public sealed class ManualPhongLight : MonoBehaviour
 	{
 		Directional,
 		Point,
-		Spot
+		Spot,
+		
 	}
 
 	// 셰이더의 MAX_MANUAL_LIGHTS와 동일한 크기. 씬 전체에서 최대 16개를 합산한다.
@@ -21,6 +22,7 @@ public sealed class ManualPhongLight : MonoBehaviour
 	private static readonly Vector4[] Directions = new Vector4[MaxLights];
 	private static readonly Vector4[] Colors = new Vector4[MaxLights];
 	private static readonly Vector4[] Parameters = new Vector4[MaxLights];
+	
 	private static readonly int CountId = Shader.PropertyToID("_ManualLightCount");
 	private static readonly int PositionsId = Shader.PropertyToID("_ManualLightPositions");
 	private static readonly int DirectionsId = Shader.PropertyToID("_ManualLightDirections");
@@ -33,6 +35,9 @@ public sealed class ManualPhongLight : MonoBehaviour
 
 	[Tooltip("Point / Spot의 도달 범위. 월드 단위이며 이 거리에서 빛이 0이 됩니다.")] [Min(0.01f)]
 	public float range = 5f;
+	public float a0 = 5f;
+	public float a1 = 5f;
+	public float a2 = 5f;
 
 	[Range(0f, 178f)] public float innerAngle = 25f;
 	[Range(1f, 179f)] public float outerAngle = 45f;
@@ -79,7 +84,6 @@ public sealed class ManualPhongLight : MonoBehaviour
 				DrawCone(outerAngle, length);
 			}
 		}
-
 		Gizmos.matrix = previousMatrix;
 		Gizmos.color = previousColor;
 	}
