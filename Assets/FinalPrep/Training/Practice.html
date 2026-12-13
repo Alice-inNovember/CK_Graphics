@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>게임그래픽 심화 실기 · 60분 모의고사</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#f4f6f7; color:#192f42; font:16px/1.7 "Malgun Gothic",system-ui,sans-serif; word-break:keep-all; overflow-wrap:anywhere }
+main,header { max-width:980px; margin:auto; padding:0 24px }
+header { padding-top:36px }
+h1,h2,h3,p { margin:0 0 12px }
+h1 { font-size:clamp(25px,4vw,36px); letter-spacing:-1px }
+h2 { font-size:22px; letter-spacing:-.5px }
+h3 { font-size:17px }
+small,.muted { font-size:14px; color:#506573 }
+nav,.actions,.line { display:flex; gap:9px; flex-wrap:wrap; align-items:center }
+nav { margin:22px 0 0 }
+button,textarea { color:inherit; font:inherit; border:1px solid #bbcbd1; border-radius:8px; background:white; padding:9px 15px }
+button { cursor:pointer; font-size:15px; font-weight:600 }
+button:hover { border-color:#137864; background:#eef9f6 }
+button[aria-pressed=true],.primary { background:#00665b; border-color:#00665b; color:white }
+.primary:hover { background:#005147 }
+button:disabled { opacity:.6; cursor:default }
+article,.panel { padding:25px; border-radius:12px; border:1px solid #d5e0e5; background:white; margin:18px 0 }
+.panel { border-left:5px solid #087a6d }
+ol { padding-left:1.4em }
+li { padding:4px 0 }
+li span { color:#526875; font-size:14px; margin-left:9px }
+#bar { position:sticky; top:0; z-index:1; background:#f4f6f7; padding:12px 0; border-bottom:1px solid #cad7dd }
+.line { justify-content:space-between }
+#clock { font:700 30px/1.2 Consolas,monospace; color:#00665b }
+#clock.low { color:#b33717 }
+progress { accent-color:#007e70; width:100%; height:9px; display:block; margin-top:9px }
+.route { font-size:14px; color:#00665b; font-weight:700; margin-bottom:8px }
+textarea { resize:vertical; width:100%; min-height:112px; font-size:15px; font-weight:400; line-height:1.6; margin:6px 0 }
+textarea:read-only { background:#f5f8f9 }
+label { display:block; padding:5px 0 }
+input { width:18px; height:18px; accent-color:#007164; vertical-align:middle; margin-right:9px }
+summary { color:#00665b; cursor:pointer; font-weight:700; padding:12px 0 }
+details { border-top:1px solid #d9e4e5; margin-top:12px }
+pre { background:#162c3d; color:#f0f6fc; padding:18px; font:14px/1.6 Consolas,"Malgun Gothic",monospace; white-space:pre-wrap; word-break:break-word; border-radius:9px }
+#notice { background:#fff0da; color:#7c350d; padding:8px 12px }
+footer { margin:24px 0 70px; font-size:14px; color:#526875 }
+[hidden] { display:none!important }
+@media(max-width:600px) {
+  main,header { padding-inline:12px }
+  header { padding-top:16px }
+  article,.panel { padding:16px }
+  button { padding:7px 10px; font-size:14px }
+  #clock { font-size:23px }
+  #bar { font-size:14px }
+}
+@media print {
+  body { background:white; font-size:11pt }
+  nav,button,progress,footer,#notice { display:none }
+  #bar { position:static }
+  article { break-inside:avoid }
+}
+</style>
+</head>
+<body>
+<header>
+  <small>게임그래픽 프로그래밍 심화 · 9~14강</small>
+  <h1>60분 실기 모의고사</h1>
+  <p>회차마다 5문제, 총 100점입니다. Unity에서 <b>Tools &gt; 기말고사</b>를 열고 문제에 표시된 메뉴로 연습 씬을 만드세요.</p>
+  <nav aria-label="회차 선택"></nav>
+  <p id="notice" hidden></p>
+</header>
+<main>
+  <div id="bar" hidden>
+    <div class="line">
+      <strong id="progressText"></strong>
+      <span id="clock" role="timer"></span>
+      <div class="actions">
+        <button id="export">기록 저장</button>
+        <button id="finish" class="primary">시험 종료</button>
+      </div>
+    </div>
+    <progress max="5" value="0" aria-label="문제 완료 수"></progress>
+  </div>
+  <div id="content"></div>
+  <footer>시작 전에 Unity 컴파일을 마치세요. 씬과 재질, 실습용 셰이더와 커널은 Assets/ExamPractice의 새 폴더에 생성됩니다. C# 스크립트, 프리팹과 입력 텍스처는 원본을 공유합니다. 코드 변경은 생성 폴더에서 진행하고 C# 사본은 파일명과 클래스명을 함께 바꾸세요.</footer>
+</main>
+<script>
+'use strict';
+const questions = [
+    {
+      title: "두 색으로 가림 표시",
+      menu: "09강/벽 뒤 실루엣", minutes: 10,
+      prompt: "같은 Quad의 벽에 가려진 부분은 주황, 보이는 부분은 하늘색으로 표시하라. 벽을 좌우로 옮겨도 두 색의 경계가 벽을 따라가야 한다.",
+      evidence: "벽의 위치가 다른 Game 화면 두 장과 두 재질의 깊이 설정",
+      solution: "Behind를 제자리에서 복제하고 Silhouette 재질도 복제해 배정한다. 두 재질의 알파를 1로 둔다. 불투명 Wall이 먼저 깊이를 쓰고 두 Quad가 서로의 깊이를 바꾸지 않아야 한다.",
+      criteria: ["주황은 ZTest Greater, 하늘색은 LEqual이다.","두 재질 모두 ZWrite Off이고 경계가 벽을 따라간다.","서로 다른 두 위치에서 같은 결과를 확인했다."]
+    },
+    {
+      title: "숨 쉬는 직육면체",
+      menu: "10강/Quad 정육면체", minutes: 12,
+      prompt: "입력 면은 고정하고 오른쪽 입체의 깊이만 0.25에서 1.25까지 2초 주기로 변화시켜라. 옆면이 사라지지 않도록 설정하고 최대 출력량을 계산하라.",
+      evidence: "높이가 다른 두 시점, geom 수정 줄, GS 호출별 정점 수",
+      solution: "생성한 PrimitiveCube.shader의 endZ 줄에서 길이 계수를 아래 식으로 교체한다. 왼쪽은 _Depth가 0이라 고정된다. 오른쪽은 1이다. GeometryBounds의 Padding Z를 로컬 최대 깊이 이상으로 둔다.",
+      criteria: ["최솟값 0.25, 최댓값 1.25, 주기 2초를 만족한다.","앞면 고정, 옆면 연결과 경계가 유지된다.","오른쪽 Quad의 두 GS 호출에서 각각 24, 0정점과 총 12삼각형이 나온다."],
+      code: `float factor = 0.75 + 0.5 * sin(_Time.y * 3.14159265);
+float endZ = baseZ + (hi.x - lo.x) * _Depth * factor;`
+    },
+    {
+      title: "12열 7행 체커",
+      menu: "11강/체커보드와 그라데이션", minutes: 12,
+      prompt: "D 화면을 503×277픽셀로 바꾼다. 12열 7행의 체커를 만들고 왼쪽 아래를 흰색으로 시작한다. C의 8×8 검정 시작 패턴은 유지한다. 그룹당 스레드는 8×8이다.",
+      evidence: "C와 D가 함께 보이는 화면과 D의 Dispatch 크기",
+      solution: "D의 크기를 바꾼다. C와 D는 같은 커널을 쓰므로 이번 규격의 너비와 높이에만 분기한다. KernelFunction_C의 범위 검사 뒤 두 줄을 교체한다. 범용화하려면 열·행·반전을 별도 상수로 전달한다.",
+      criteria: ["D는 12×7칸이고 왼쪽 아래가 흰색이다.","C는 그대로이며 가장자리의 추가 칸과 범위 초과가 없다.","Dispatch(63,35,1)과 유효 픽셀 수 139,331을 계산했다."],
+      code: `bool variant = width == 503 && height == 277;
+uint2 grid = variant ? uint2(12, 7) : uint2(cells, cells);
+uint2 cell = id.xy * grid / uint2(width, height);
+uint parity = (cell.x + cell.y) % 2u;
+WriteGray(id.xy, variant ? 1u - parity : parity);`
+    },
+    {
+      title: "시야 경계에 걸친 이웃",
+      menu: "12강/이웃과 행동 벡터", minutes: 9,
+      prompt: "Self는 원점에서 +Z를 본다. A와 C는 두고 B만 (1,0,1)로 옮긴다. 이웃 반경 3과 회피 반경 1.5에서 FOV 80°와 100°의 이웃과 세 행동 벡터를 구하라.",
+      evidence: "두 경우의 Calculate Vectors 결과와 각도 판정식",
+      solution: "B의 거리 √2는 1.5보다 작고 정면에서 45°다. 시야각의 절반이 40°일 때 제외되고 50°일 때 포함된다. Self의 컴포넌트 메뉴에서 설정을 바꿀 때마다 Calculate Vectors를 누른다.",
+      criteria: ["80°에서 A만 포함한다. 분리 (0,0,-1), 정렬 (1,0,0), 결합 (0,0,1)이다.","100°에서 A와 B가 포함된다. 분리 (-0.5,0,-1), 정렬 (0.5,0,0.5), 결합 (0.5,0,1)이다.","절반 각도와 제곱 거리 기준을 설명했다."]
+    },
+    {
+      title: "인스턴싱의 효과 분리",
+      menu: "13강/기사 1600명 인스턴싱", minutes: 12,
+      prompt: "모드 2와 3에서 색, 카메라, 기사 수를 고정하고 인스턴싱만 켜고 끈다. Batches와 SetPass, 평균 프레임 시간을 각각 기록하고 두 모드의 차이를 설명하라.",
+      evidence: "같은 시야의 Stats 두 장, Frame Debugger 이벤트, 3초 측정값 두 개",
+      solution: "Game 뷰에서 2와 3을 바꾸거나 Mode를 바꾼다. FrameSample의 Mode Label도 직접 바꾸고 Sample Frames를 실행한다. 시간 측정 중에는 Frame Debugger를 끈다. 드로우를 조사할 때만 켠다.",
+      criteria: ["동일한 1,600개와 색을 유지한 채 두 모드를 측정했다.","각 모드의 배치 수와 SetPass, ms/frame을 실제로 기록했다.","instanced draw와 인스턴스 수 또는 배치가 끊긴 원인을 근거로 해석했다."]
+    },
+    {
+      title: "창 두 개를 하나의 마스크로",
+      menu: "09강/스텐실과 알파 혼합", minutes: 10,
+      prompt: "왼쪽 창을 두 개의 작은 창으로 나누고 두 곳에만 대상 Cube가 보이게 하라. 창 사이에는 대상이 보이지 않아야 한다. 앞의 기둥도 가림에 참여시켜라.",
+      evidence: "두 창과 기둥의 캡처, 마스크의 쓰기·읽기 조건",
+      solution: "Window 0의 Scale X를 0.65로 줄이고 복제한다. 두 중심 X를 -1.85와 -0.83으로 둔다. Y는 유지한다. 두 Writer가 같은 비트를 쓰도록 한다. 기둥의 Queue 2000 다음에 Writer 2010, Reader 2200 순으로 둔다.",
+      criteria: ["두 창 안에만 보이고 가운데 틈이 남는다.","Ref 1, Pass Replace, Reader Equal, ZTest LEqual로 기둥에 가려진다.","ColorMask 0과 ZWrite Off의 역할을 구분해 설명했다."]
+    },
+    {
+      title: "밑면 없는 삼각뿔",
+      menu: "10강/삼각뿔", minutes: 11,
+      prompt: "밑면을 제거하고 꼭짓점을 무게중심에서 로컬 +X로 0.5만큼 밀어라. 높이는 재질에서 조절하고 필요한 최소 출력 상한을 지정하라.",
+      evidence: "위와 아래에서 본 결과, 정점 상한과 코드",
+      solution: "생성 폴더의 TrianglePyramid.shader에서 밑면을 보내는 첫 Append 세 줄과 첫 RestartStrip을 삭제한다. 옆면 루프는 유지하고 apex 줄을 교체한다. 아래에서 볼 때 Cull Off라 옆면 안쪽은 보일 수 있다.",
+      criteria: ["밑면이 사라지고 옆면 3개는 서로 분리된 스트립이다.","apex의 X 이동과 높이 조절이 각각 동작한다.","호출당 maxvertexcount(9)와 3삼각형을 설명했다."],
+      code: `float3 apex = center + normal * _Height + float3(0.5, 0, 0);`
+    },
+    {
+      title: "홀수 길이의 버퍼",
+      menu: "11강/정수 버퍼", minutes: 10,
+      prompt: "Count 11, Multiplier 3으로 설정한다. 첫 커널은 i×3을 쓰고 두 번째 커널은 짝수 인덱스에만 5를 더한다. 마지막 그룹의 초과 스레드를 처리하라.",
+      evidence: "Console의 두 배열과 수정한 Increment 본문",
+      solution: "Numbers.compute에서 Increment의 마지막 조건과 쓰기만 교체한다. local은 매 그룹에서 0부터 시작한다. 기존 group.x * 4 + local을 유지한다.",
+      criteria: ["첫 결과는 0,3,6,9,12,15,18,21,24,27,30이다.","둘째 결과는 5,3,11,9,17,15,23,21,29,27,35다.","그룹 3개, 총 12스레드, 범위 밖 1개를 계산했다."],
+      code: `if (index < count && index % 2u == 0u)
+    values[index] += 5;`
+    },
+    {
+      title: "추적과 장애물 회피 비교",
+      menu: "12강/군집 추적과 회피", minutes: 13,
+      prompt: "목표를 (8,0,2)로 옮긴다. 동일한 초기 조건에서 회피 가중치 0과 5를 비교한다. 기둥을 더 일찍 피하도록 감지 거리를 늘리고 그 영향을 기록하라.",
+      evidence: "같은 경과 시점의 두 화면과 레이어·Look Ahead 설정",
+      solution: "정지 상태에서 Target 위치를 바꾼다. Controller의 마지막 슬롯이 BoidAvoidObstacles인지 확인한다. Play를 다시 시작해 같은 시드로 비교한다. Look Ahead만 3.2에서 5로 늘려 추가 관찰한다. 새 레이어 8은 장애물 마스크에서 제외한다.",
+      criteria: ["연결된 Target을 따라 군집이 이동한다.","회피 가중치만 바꾼 두 결과와 감지 거리의 영향을 비교했다.","SphereCast가 시작할 때 이미 겹친 물체를 놓칠 수 있는 이유를 짚었다."]
+    },
+    {
+      title: "마스크 패킹과 메모리",
+      menu: "14강/채널과 메모리", minutes: 11,
+      prompt: "2048×1024인 세 개의 RGBA32 텍스처를 한 장의 BC7로 패킹한다고 가정한다. 밉 제외 용량과 절감률을 구한다. 실습 맵에서 금속성·차폐·매끄러움을 분리해 표시한다.",
+      evidence: "색 채널이 분리된 화면과 바이트 계산식",
+      solution: "Texture Budget에서 크기를 지정하고 Mipmaps를 해제한다. Compare Texture Memory로 포맷당 한 장 크기를 확인한다. 세 재질의 View와 같은 Packed Mask를 확인한다.",
+      criteria: ["원본 한 장 8 MiB, 세 장 24 MiB와 BC7 한 장 2 MiB를 계산했다.","22 MiB, 약 91.67% 절감이다. R 금속성, G 차폐, A 매끄러움이 구별된다.","데이터 맵의 sRGB를 끄는 이유와 알파 보존 필요성을 설명했다."]
+    },
+    {
+      title: "가장자리 반사 강화",
+      menu: "09강/노말맵과 환경 반사", minutes: 12,
+      prompt: "구 중앙에는 표면색이 주로 보이고 시선이 스치는 가장자리에는 환경 반사가 강해지도록 하라. 녹색 채널 반전 전후에 같은 계산을 적용하라.",
+      evidence: "강도 0과 1의 비교 화면, 반사 방향과 혼합식",
+      solution: "NormalReflection.shader에서 마지막 return 줄을 교체한다. dot(nWS,V)가 1이면 가장자리 항은 0이다. 음수 스케일에서 TBN 부호 보정도 유지한다.",
+      criteria: ["표면에 정면으로 접근하는 시선과 접선에 가까운 시선의 반사 비율이 다르다.","보정한 nWS와 reflect(-V,nWS)를 사용하며 Reflection 0에서는 확산광만 보인다.","Flip Green 전후와 외곽선 유지 여부를 비교했다."],
+      code: `half edge = pow(1.0h - saturate(dot(nWS, V)), 3.0h);
+half weight = _Reflection * lerp(0.12h, 1.0h, edge);
+return half4(lerp(diffuse, env, weight), 1);`
+    },
+    {
+      title: "풀잎의 바람 방향 반전",
+      menu: "10강/풀밭", minutes: 11,
+      prompt: "격자를 30×18칸으로 바꾸고 풀잎은 뿌리를 고정한 채 바람의 파형이 반대 방향으로 진행하게 하라. 최대 변위를 고려해 컬링 경계를 조절하라.",
+      evidence: "두 시점의 화면과 입력 삼각형·출력 정점·삼각형 개수",
+      solution: "ExamGrid의 X Segments와 Z Segments를 수정하고 Play한다. Grass.shader의 sin 내부에서 시간 항 부호만 뒤집는다. bends의 첫 두 값은 0이다. 바람 세기와 높이는 재질에서 정한다.",
+      criteria: ["1,080잎, 7,560정점, 5,400삼각형이다.","뿌리가 고정되고 시간에 따른 파형 진행이 반전된다.","Padding XZ는 Half Width + 1.2×Wind Strength 이상, Y는 1.45×Height 이상이다."],
+      code: `sin(-_Time.y * _WindSpeed + c.x * 1.71 + c.z * 1.27)`
+    },
+    {
+      title: "마지막 스레드 찾아내기",
+      menu: "11강/스레드 좌표", minutes: 9,
+      prompt: "Dispatch 그룹 수를 (10,8,4)로 유지한 채 그룹 크기를 (4,4,4)로 바꿔라. 그룹 (4,3,2)의 로컬 (2,3,1)과 전체에서 마지막 스레드의 좌표·그룹 내 번호를 각각 계산하고 GPU와 대조하라.",
+      evidence: "두 위치의 PASS 화면과 전체 스레드 수",
+      solution: "ThreadProbe.compute의 numthreads를 바꾼다. ThreadProbe.cs는 GetKernelThreadGroupSizes로 크기를 읽는다. 첫 경우를 입력하고 두 번째는 그룹 (9,7,3), 로컬 (3,3,3)을 입력한다.",
+      criteria: ["첫 좌표 (18,15,9), 로컬 선형 번호 30이다.","마지막 전역 (39,31,15), 로컬 번호 63이며 GPU 결과가 일치한다.","그룹당 64개라 총 20,480스레드다."]
+    },
+    {
+      title: "군집을 밀어내는 영역",
+      menu: "12강/군집 추적과 회피", minutes: 14,
+      prompt: "위험 지점에서 반경 4 안에 들어온 새만 바깥으로 밀어내는 BoidBehavior를 추가하라. 거리가 가까울수록 강하게 밀고 중심과 겹쳐도 유효한 방향을 반환하라.",
+      evidence: "추가 클래스, Controller 연결과 가중치 0과 6의 비교",
+      solution: "아래를 BoidRepelZone.cs로 저장한다. 원점에 빈 Zone을 만들고 Flock의 새 컴포넌트에 연결한다. Behaviors와 Weights를 6으로 함께 늘리고 5번에 연결한다. 기둥의 회피 효과를 분리하려면 기존 4번 가중치를 양쪽 모두 0으로 둔다.",
+      criteria: ["영역 밖 0, 거리 2에서 세기 0.5, 중심에서 세기 1이다.","같은 인덱스의 행동과 가중치를 연결하고 방향과 거리 조건이 동작한다.","영거리와 비어 있는 참조를 처리하고 비교 화면을 남겼다."],
+      code: `using System.Collections.Generic;
+using UnityEngine;
+
+public class BoidRepelZone : BoidBehavior
+{
+    public Transform zone;
+    [Min(0.01f)] public float radius = 4;
+
+    public override Vector3 CalculateMove(Boid agent, List<Transform> context, FlockMgr flock)
+    {
+        if (!zone || radius <= 0) return Vector3.zero;
+        Vector3 delta = agent.transform.position - zone.position;
+        float d = delta.magnitude;
+        if (d >= radius) return Vector3.zero;
+        if (d < 0.0001f) return agent.transform.right;
+        return delta / d * (1 - d / radius);
+    }
+}`
+    },
+    {
+      title: "겹침 비용 줄이기",
+      menu: "14강/오버드로", minutes: 9,
+      prompt: "네 장을 같은 화면 위치에 포개고 한 장씩 좌우로 옮겨 겹치는 면적을 줄여라. 재질과 물체 수를 고정하고 중심부에서 누적되는 값을 계산하라.",
+      evidence: "두 배치의 Game 캡처와 중앙 픽셀의 선형 RGB",
+      solution: "네 Quad의 X를 모두 0으로 둔다. 다음에는 각각 -1.65, -0.55, 0.55, 1.65로 둔다. Z는 유지한다. Blend One One이므로 검정 배경 위에서 매번 같은 양을 더한다.",
+      criteria: ["첫 배치의 중앙은 4회로 (0.40,0.14,0.04)다.","두 번째 중앙은 2회로 (0.20,0.07,0.02)다.","전체 픽셀 처리량은 화면 밖으로 나가는 면적까지 고려해야 하며 중앙 밝기만으로 GPU 시간 감소를 확정하지 않았다."]
+    },
+    {
+      title: "반전 창과 알파 계산",
+      menu: "09강/스텐실과 알파 혼합", minutes: 10,
+      prompt: "왼쪽은 창 바깥, 오른쪽은 창 안에서만 큐브가 보이도록 반전한다. 아래 빨강의 알파를 0.6으로 설정하고 기둥이 마스크보다 먼저 그려지게 하라.",
+      evidence: "두 창과 하단 막대 화면, Queue와 혼합식",
+      solution: "Q3 Inside와 Outside 재질의 Compare를 각각 NotEqual과 Equal로 바꾼다. Writer 재질의 Render Queue를 2010으로 바꾸고 Frame Debugger에서 순서를 확인한다. 빨강의 알파는 0~255 편집기에서 153이다.",
+      criteria: ["두 마스크가 반전되고 기둥이 보인다.","기둥 2000, Writer 2010, Reader 2200 순서와 알파 0.6을 확인했다.","선형 RGB = (1,0,0)×0.6 + (0,0,1)×0.4 = (0.6,0,0.4)다."]
+    },
+    {
+      title: "윗면이 좁은 사각뿔대",
+      menu: "10강/Quad 정육면체", minutes: 13,
+      prompt: "오른쪽 입체의 멀리 있는 면을 중심 기준으로 절반 크기로 줄여 사각뿔대를 만들어라. 왼쪽 Depth 0은 원본 면으로 유지한다.",
+      evidence: "앞뒤 면과 옆면이 보이는 비스듬한 화면, 꼭짓점 변환식",
+      solution: "PrimitiveCube.shader에서 corners 초기화 직후, faces 선언 전에 아래 코드를 삽입한다. 정점 4~7은 endZ에 있다. 크기가 절반이면 면적은 1/4이다.",
+      criteria: ["멀리 있는 면 중심과 Z가 그대로이고 폭과 높이가 절반이다.","여섯 면이 연결되고 왼쪽 원본 면은 유지된다.","24정점, 12삼각형, 뒷면 면적 비율 1/4을 설명했다."],
+      code: `float2 center = (lo + hi) * 0.5;
+[unroll]
+for (int k = 4; k < 8; ++k)
+{
+    corners[k].xy = center + (corners[k].xy - center) * 0.5;
+}`
+    },
+    {
+      title: "직사각형에 원형 파동",
+      menu: "11강/체커보드와 그라데이션", minutes: 11,
+      prompt: "D의 Pattern을 Rings, 해상도를 640×320으로 둔다. 화면에서도 원이 되도록 표시 비율을 맞추고 바깥으로 퍼지던 파동을 안으로 모이게 하라. 속력은 두 배로 한다.",
+      evidence: "두 시점의 화면, 변환한 위상식과 그룹 수",
+      solution: "다른 Quad를 잠시 끄고 D를 원점에 둔다. Scale을 (3,1.5,1)로 설정한다. Rings는 짧은 변으로 정규화한다. 기존 시간 계수 -3을 +6으로 바꾼다.",
+      criteria: ["텍스처와 표시 면의 비율이 2:1이며 파형이 원으로 나타난다.","위상 변화가 반대이고 시간 계수의 절댓값이 두 배다.","Dispatch(80,40,1)을 구했다."],
+      code: `WriteGray(id.xy, 0.5 + 0.5 * sin(length(offset) * 40 + seconds * 6));`
+    },
+    {
+      title: "네 팀으로 색상 묶기",
+      menu: "13강/기사 1600명 인스턴싱", minutes: 13,
+      prompt: "기사 40×40 격자를 열 기준 10열씩 네 팀으로 나눠라. 2와 3에서 같은 색을 유지하고 1로 복귀하면 팀 색을 제거한다. 새 C# 클래스로 만들어 기존 실습을 보존한다.",
+      evidence: "색상 코드, 모드 2와 3의 캡처 및 모드 1 복귀 확인",
+      solution: "InstancingLab.cs를 별도 파일 TeamArmy.cs로 복사하고 클래스명도 TeamArmy로 바꾼다. ApplyMode의 SetColor 한 줄을 아래 코드로 대체한다. 생성 씬에서 기존 InstancingLab을 끄고 TeamArmy를 붙여 원본과 같은 Mesh, 재질 두 개, Count 1600과 Spacing 1.55를 지정한다.",
+      criteria: ["각 팀은 10열씩 400명이다. 2와 3의 색이 같다.","공유 재질과 MPB를 쓰고 모드 1에서 SetPropertyBlock(null)로 지웠다.","Renderer마다 material을 복제하지 않고 인스턴스 속성 이름이 일치한다."],
+      code: `int column = i % 40;
+int team = column / 10;
+Color tint = Color.HSVToRGB(team * 0.25f, 0.85f, 1f);
+properties.SetColor("_BaseColor", tint);`
+    },
+    {
+      title: "화면 예산과 텍스처 선택",
+      menu: "14강/채널과 메모리", minutes: 8,
+      prompt: "목표 90fps, CPU Active 8.2ms, GPU 14.7ms로 가정한다. 먼저 조사할 병목과 검증 절차를 정하고 1024² ASTC 6×6의 밉 제외 바이트 수를 정확히 구하라.",
+      evidence: "예산 계산, Calculate Budget 결과, 병목 검증 순서",
+      solution: "CPU GPU and Memory의 Fps와 두 시간, Width와 Height를 바꾼다. Mipmaps를 끄고 Budget Exercise 메뉴에서 Calculate Budget을 실행한다. 블록 수는 각 축을 따로 올림한다.",
+      criteria: ["예산 11.11ms, GPU가 약 3.59ms 초과한다.","171×171×16 = 467,856바이트다.","GPU Usage와 오버드로를 확인하고 해상도만 낮춰 같은 장면의 GPU ms를 비교한다."]
+    }
+];
+const sets = ['A','B','C','D'];
+const points = [8,8,4];
+const duration = 60 * 60 * 1000;
+const storageKey = 'ck-graphics.practice.v1';
+const $ = selector => document.querySelector(selector);
+const content = $('#content');
+const clock = $('#clock');
+const bar = $('#bar');
+const notice = $('#notice');
+let saved = {};
+let view = 'A';
+
+function warnStorage() {
+    notice.hidden = false;
+    notice.textContent = '이 환경에서는 자동 저장이 제한됩니다. 탭을 유지하고 기록 저장으로 답안을 내려받으세요.';
+}
+try {
+    saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    if (saved.selected && sets.includes(saved.selected)) view = saved.selected;
+} catch {
+    saved = {};
+    warnStorage();
+}
+function store() {
+    try {
+        localStorage.setItem(storageKey, JSON.stringify(saved));
+    } catch {
+        warnStorage();
+    }
+}
+function setQuestions(id) {
+    const start = sets.indexOf(id) * 5;
+    return questions.slice(start, start + 5);
+}
+function score(attempt) {
+    return attempt.answers.reduce((total, a) =>
+        total + a.checked.reduce((sum, hit, i) => sum + (hit ? points[i] : 0), 0), 0);
+}
+function choose(next) {
+    view = next;
+    saved.selected = next;
+    store();
+    render();
+    window.scrollTo(0,0);
+}
+function start() {
+    if (saved[view] && !confirm('이 회차의 기존 답안과 점수를 지우고 새로 시작할까요?')) return;
+    const started = Date.now();
+    saved[view] = {
+        started, deadline: started + duration, ended: null,
+        answers: setQuestions(view).map(() => ({ note:'', done:false, checked:[false,false,false] }))
+    };
+    choose(view);
+}
+function expire() {
+    const attempt = saved[view];
+    if (!attempt || attempt.ended || Date.now() < attempt.deadline) return false;
+    attempt.ended = attempt.deadline;
+    store();
+    render();
+    window.scrollTo(0,0);
+    return true;
+}
+function formatTime(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return [Math.floor(s / 60), s % 60].map(n => String(n).padStart(2,'0')).join(':');
+}
+function tick() {
+    const attempt = saved[view];
+    if (!attempt || expire()) return;
+    const completed = attempt.answers.filter(a => a.done).length;
+    const remaining = attempt.deadline - Date.now();
+    clock.classList.toggle('low', !attempt.ended && remaining <= 300000);
+    clock.textContent = attempt.ended ? score(attempt) + ' / 100점' : formatTime(remaining);
+    $('#progressText').textContent = view + '회 · ' + completed + '/5 완료' +
+        (!attempt.ended && remaining <= 300000 ? ' · 검산 시간' : '');
+    const progress = $('progress');
+    progress.max = attempt.ended ? 100 : 5;
+    progress.value = attempt.ended ? score(attempt) : completed;
+}
+function updateAnswer(index, field, value) {
+    if (expire() || saved[view].ended) return;
+    saved[view].answers[index][field] = value;
+    store();
+    tick();
+}
+function questionCard(q, i, attempt) {
+    const id = attempt ? view : sets[Math.floor(i / 5)];
+    const answer = attempt?.answers[i];
+    const card = document.createElement('article');
+    card.innerHTML = '<div class="route">' + q.menu.replace('/', '  ›  ') + '</div>' +
+        '<h2>' + id + (i % 5 + 1) + ' · ' + q.title + '</h2>' +
+        '<p class="muted">권장 ' + q.minutes + '분 · 20점</p>' +
+        '<p>' + q.prompt + '</p><p><b>남길 자료</b>　' + q.evidence + '</p>';
+    if (answer) {
+        const label = document.createElement('label');
+        label.textContent = '답안 메모';
+        const note = document.createElement('textarea');
+        note.value = answer.note;
+        note.readOnly = Boolean(attempt.ended);
+        note.placeholder = '계산식, 관찰 결과, 저장한 씬과 캡처 파일명을 적으세요.';
+        note.oninput = () => updateAnswer(i, 'note', note.value);
+        label.append(note);
+        card.append(label);
+        const check = document.createElement('label');
+        const done = document.createElement('input');
+        done.type = 'checkbox';
+        done.checked = answer.done;
+        done.disabled = Boolean(attempt.ended);
+        done.onchange = () => updateAnswer(i, 'done', done.checked);
+        check.append(done, '실습과 검산 완료');
+        card.append(check);
+    }
+    if (!attempt || attempt.ended) {
+        const key = document.createElement('details');
+        key.open = Boolean(attempt);
+        key.innerHTML = '<summary>풀이와 채점 기준</summary><p>' + q.solution + '</p>';
+        if (q.code) {
+            const block = document.createElement('pre');
+            block.textContent = q.code;
+            key.append(block);
+        }
+        q.criteria.forEach((text,k) => {
+            const label = document.createElement('label');
+            if (answer) {
+                const check = document.createElement('input');
+                check.type = 'checkbox';
+                check.checked = answer.checked[k];
+                check.onchange = () => {
+                    answer.checked[k] = check.checked;
+                    store();
+                    tick();
+                };
+                label.append(check);
+            }
+            label.append(points[k] + '점 · ' + text);
+            key.append(label);
+        });
+        card.append(key);
+    }
+    return card;
+}
+function render() {
+    const attempt = saved[view];
+    const running = attempt && !attempt.ended;
+    $('nav').replaceChildren();
+    for (const id of [...sets,'all']) {
+        const button = document.createElement('button');
+        button.textContent = id === 'all' ? '자율 연습 20문제' : id + '회';
+        button.setAttribute('aria-pressed', String(id === view));
+        button.disabled = Boolean(running && id !== view);
+        button.onclick = () => choose(id);
+        $('nav').append(button);
+    }
+    bar.hidden = !attempt;
+    $('#finish').hidden = !running;
+    content.replaceChildren();
+    if (view === 'all') {
+        questions.forEach((q,i) => content.append(questionCard(q,i,null)));
+        return;
+    }
+    const list = setQuestions(view);
+    if (!attempt) {
+        const panel = document.createElement('div');
+        panel.className = 'panel';
+        panel.innerHTML = '<h2>' + view + '회 연습 범위</h2>' +
+            '<p>풀이 55분과 검산 5분입니다. 시작하면 탭을 닫아도 시간이 흐릅니다. 종료 시 답안을 잠그고 자가 채점표를 엽니다.</p>' +
+            '<ol>' + list.map(q=>'<li>' + q.title + '<span>' + q.minutes + '분</span></li>').join('') + '</ol>' +
+            '<p class="muted">같은 브라우저와 파일 경로에서 답안을 이어 쓸 수 있습니다. Unity 씬과 캡처는 직접 저장하세요. 시간 제한 없이 풀이를 보려면 자율 연습을 선택하세요.</p>' +
+            '<button class="primary" id="start">60분 시험 시작</button>';
+        content.append(panel);
+        $('#start').onclick = start;
+        return;
+    }
+    if (attempt.ended) {
+        const summary = document.createElement('div');
+        summary.className = 'panel';
+        const reason = attempt.ended >= attempt.deadline ? '제한 시간 종료' : '조기 종료';
+        summary.innerHTML = '<h2>' + reason + ' · 사용 시간 ' + formatTime(attempt.ended - attempt.started) +
+            '</h2><p>아래 풀이와 대조해 충족한 기준에 체크하세요. 배점은 문항마다 8점, 8점, 4점입니다. 기록 저장으로 답안과 점수를 함께 받습니다.</p>' +
+            '<button id="retry">이 회차 다시 풀기</button>';
+        content.append(summary);
+        $('#retry').onclick = start;
+    }
+    list.forEach((q,i)=>content.append(questionCard(q,i,attempt)));
+    tick();
+}
+$('#finish').onclick = () => {
+    if (!confirm('답안 수정을 마치고 채점표를 열까요?')) return;
+    if (expire()) return;
+    saved[view].ended = Date.now();
+    choose(view);
+};
+$('#export').onclick = () => {
+    expire();
+    const a = saved[view];
+    const lines = ['게임그래픽 실기 ' + view + '회', '시작 ' + new Date(a.started).toLocaleString('ko-KR'),
+        a.ended ? '자가 채점 ' + score(a) + '/100점' : '진행 중',
+        '경과 시간 ' + formatTime((a.ended || Date.now()) - a.started)];
+    setQuestions(view).forEach((q,i)=>{
+        const answer = a.answers[i];
+        lines.push('', view+(i+1)+' '+q.title, q.prompt, answer.done?'완료':'미완료', answer.note);
+        if (a.ended) q.criteria.forEach((t,k)=>lines.push((answer.checked[k]?'[O] ':'[ ] ') + points[k]+'점 '+t));
+    });
+    const url = URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')], {type:'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '게임그래픽_'+view+'회_연습기록.txt';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+};
+window.addEventListener('storage', e=>{
+    if (e.key !== storageKey || !e.newValue) return;
+    saved = JSON.parse(e.newValue);
+    view = saved.selected;
+    render();
+});
+document.addEventListener('visibilitychange',tick);
+render();
+setInterval(tick,500);
+</script>
+</body>
+</html>
