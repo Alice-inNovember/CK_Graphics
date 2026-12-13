@@ -1,0 +1,25 @@
+// 11강 실습 1. BufferLab.cs에서 같은 버퍼를 두 커널에 연결한다.
+// SM 5.0 기준 한 그룹은 최대 1024스레드(Z≤64), groupshared 32KB, Dispatch는 축당 최대 65535그룹.
+// 전체 스레드 수 = 그룹 수의 곱 × 그룹 크기의 곱. 예를 들어 (5,3,2) × (10,8,3)은 7200개다.
+#pragma kernel Fill
+#pragma kernel Increment
+RWStructuredBuffer<int> values;
+uint count;
+int multiplier;
+
+// SV_DispatchThreadID.x는 그룹이 바뀌어도 계속 증가한다.
+// 그룹마다 0으로 돌아가는 SV_GroupThreadID.x를 그대로 쓰면 여러 그룹이 같은 곳에 쓴다.
+[numthreads(4, 1, 1)]
+void Fill(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < count) values[id.x] = (int)id.x * multiplier;
+}
+
+// 로컬 3차원 좌표를 x + Tx*(y + Ty*z)로 펼친 값이 SV_GroupIndex.
+// (2,2,1)의 로컬 (1,1,0)은 3이다. 그룹은 C#에서 X축으로만 배치한다.
+[numthreads(2, 2, 1)]
+void Increment(uint3 group : SV_GroupID, uint local : SV_GroupIndex)
+{
+    uint index = group.x * 4 + local;
+    if (index < count) values[index] += 1;
+}

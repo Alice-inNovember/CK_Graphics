@@ -1,0 +1,67 @@
+// 11강 실습 2 + Quiz 1. TextureLab.cs가 커널마다 별도의 RenderTexture를 연결한다.
+// GPU가 한 번에 여러 픽셀을 처리한다. 스레드 하나가 출력 픽셀 하나를 맡는다.
+#pragma kernel KernelFunction_A
+#pragma kernel KernelFunction_B
+#pragma kernel KernelFunction_C
+#pragma kernel Rings
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+
+RWTexture2D<float4> textureBuffer;
+uint cells;
+int convertSRGB;
+float seconds;
+
+// Linear 프로젝트에서 v를 화면에 보일 sRGB 코드값으로 해석할 때만 변환한다.
+// 선형 광량이나 마스크는 그대로 쓴다. 흑백 끝점은 두 모드가 같으므로 회색으로 비교한다.
+void WriteGray(uint2 pixel, float v)
+{
+    float3 rgb = v.xxx;
+    if (convertSRGB != 0)
+        rgb = SRGBToLinear(rgb);
+    textureBuffer[pixel] = float4(rgb, 1);
+}
+
+// 8×8은 그룹당 스레드 수다. 512² 픽셀은 64×64개 그룹을 실행한다.
+// 전역 좌표 = GroupID * numthreads + GroupThreadID. 마지막 그룹은 일부가 범위 밖일 수 있다.
+[numthreads(8, 8, 1)]
+void KernelFunction_A(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    textureBuffer.GetDimensions(width, height);
+    if (id.x >= width || id.y >= height) return;
+    // 양 끝이 정확히 0과 1이 되도록 마지막 픽셀 인덱스로 나눈다.
+    WriteGray(id.xy, (float)id.x / max(1u, width - 1));
+}
+
+[numthreads(8, 8, 1)]
+void KernelFunction_B(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    textureBuffer.GetDimensions(width, height);
+    if (id.x >= width || id.y >= height) return;
+    WriteGray(id.xy, (float)id.y / max(1u, height - 1));
+}
+
+[numthreads(8, 8, 1)]
+void KernelFunction_C(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    textureBuffer.GetDimensions(width, height);
+    if (id.x >= width || id.y >= height) return;
+    // 정수 나눗셈으로 칸 번호를 얻는다. 512÷8=64이므로 x=63은 0칸, 64는 1칸.
+    // 곱한 뒤 나누면 해상도가 8의 배수가 아닐 때도 마지막 칸 번호가 7이다.
+    uint2 cell = id.xy * cells / uint2(width, height);
+    WriteGray(id.xy, (cell.x + cell.y) % 2);
+}
+
+// 응용. 중심과의 거리로 위상을 정한다. 짧은 변으로 나눠 직사각형에서도 원을 유지한다.
+[numthreads(8, 8, 1)]
+void Rings(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    textureBuffer.GetDimensions(width, height);
+    if (id.x >= width || id.y >= height) return;
+    float2 size = float2(width, height);
+    float2 offset = (id.xy + 0.5 - size * 0.5) / min(width, height);
+    WriteGray(id.xy, 0.5 + 0.5 * sin(length(offset) * 40 - seconds * 3));
+}
