@@ -1,0 +1,456 @@
+# 게임그래픽 프로그래밍 심화 — 오픈북 실전 백과사전 & 기말고사 예상 분석
+
+Unity 6.3 LTS (URP) 환경에서 목표를 구현하고 **스크린샷 + 소스코드**를 제출하는 오픈북 실기 시험에 맞춰, 9강~14강의 핵심 원리·복붙용 코드 템플릿·트러블슈팅을 정리했습니다.
+
+---
+
+## PART 1. 9강~14강 실전 백과사전
+
+### 1. [9강] 환경 매핑 · 노말 매핑 · 깊이 버퍼 · 스텐실 버퍼
+
+#### 1-1. 환경 매핑 (Environment Mapping)
+
+* **핵심 원리:** 주변 환경을 6면 텍스처(Cubemap)에 저장하고, 시선의 역방향($-V$)을 표면 법선($N$)에 반사한 벡터 $R = \text{reflect}(-V, N)$로 방향 샘플링하여 간접 정반사를 근사함.
+* **URP HLSL 핵심 코드:**
+
+```hlsl
+TEXTURECUBE(_EnvCube);
+SAMPLER(sampler_EnvCube);
+
+// Fragment Shader 내부
+float3 N = normalize(normalWS);
+float3 V = normalize(_WorldSpaceCameraPos - positionWS);
+float3 R = reflect(-V, N);
+half3 env = SAMPLE_TEXTURECUBE(_EnvCube, sampler_EnvCube, R).rgb;
+
+```
+
+* **실수 방지:** `reflect`의 첫 번째 인자는 반드시 카메라→표면 방향인 `-V`를 사용해야 하며, 큐브맵은 2D UV가 아닌 3D 방향 벡터(`float3`)로 샘플링함.
+
+
+
+#### 1-2. 노말 매핑 & 탄젠트 공간 (TBN)
+
+* **핵심 원리:** 폴리곤을 늘리지 않고 픽셀별 법선만 변조하여 요철 음영을 표현함. 노말맵 RGB는 탄젠트 공간의 $(T, B, N)$ 성분이며 평평한 면은 $(0, 0, 1) \approx \text{RGB}(128, 128, 255)$임.
+* **Y+ / Y- 규약 (DX vs GL):**
+* **Unity / OpenGL:** `Y+` 규약
+* **DirectX / Unreal:** `Y-` 규약 → Unity에서 DX 노말맵을 GL처럼 보이게 하려면 임포트 설정에서 `Flip Green Channel`을 켜거나, 셰이더에서 `UnpackNormal` 직후 `nTS.y = -nTS.y;`로 반전함.
+
+
+* **URP HLSL 핵심 코드:**
+
+```hlsl
+// Vertex Shader
+VertexNormalInputs tbn = GetVertexNormalInputs(IN.normalOS, IN.tangentOS);
+OUT.normalWS  = tbn.normalWS;
+OUT.tangentWS = float4(tbn.tangentWS, IN.tangentOS.w * GetOddNegativeScale());
+
+// Fragment Shader (#include ".../Lighting.hlsl" 포함)
+float3 N = normalize(IN.normalWS);
+float3 T = normalize(IN.tangentWS.xyz);
+float3 B = normalize(cross(N, T)) * IN.tangentWS.w;
+
+half3 nTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, IN.uv));
+// DX 노말맵 보정 시: nTS.y = -nTS.y;
+float3 nWS = normalize(TransformTangentToWorld(nTS, float3x3(T, B, N)));
+
+```
+
+* **Unity 임포트 체크리스트:** `Texture Type = Normal map`, 모델 임포트 `Tangents = Calculate MikkTSpace`, 프로퍼티 선언 시 `[Normal] _NormalMap("Normal Map", 2D) = "bump" {}` 사용.
+
+
+
+#### 1-3. 깊이 버퍼 (Depth Buffer) & 반투명 혼합
+
+* **핵심 구분:** `ZTest`(비교 판정)와 `ZWrite`(깊이 기록)는 별개임. `ZWrite Off`여도 `ZTest`는 정상 수행됨.
+* **주요 조합별 효과:**
+* `ZTest LEqual` + `ZWrite On`: 기본 불투명(Opaque) 렌더링
+* `ZTest LEqual` + `ZWrite Off`: 가려짐은 체크하되 깊이 갱신 안 함 (반투명 객체 표준)
+* `ZTest Always` + `ZWrite Off`: 깊이 무시하고 항상 그림 (드로우 순서·RenderQueue에 의해 덮어쓰기 결정)
+* `ZTest Greater` + `ZWrite Off`: 다른 물체에 **가려진 부분만** 렌더링 (벽 뒤 실루엣/X-Ray 응용)
+
+
+* **반투명(Alpha Blending) 표준 블록:**
+
+```hlsl
+Tags { "Queue"="Transparent" }
+Blend SrcAlpha OneMinusSrcAlpha
+ZWrite Off
+ZTest LEqual
+
+```
+
+* **특징 및 대응:** 원근 투영 깊이값은 비선형이며 플랫폼별 Reversed-Z 여부(`SystemInfo.usesReversedZBuffer`)가 다를 수 있음. 겹친 면이 깜박이는 **Z-Fighting**은 간격 확보, Near 확대/Far 축소, `Offset` 명령으로 대응함.
+
+
+
+#### 1-4. 스텐실 버퍼 (Stencil Buffer)
+
+* **핵심 원리:** 픽셀당 8비트 정수(0~255) 마스크를 저장해 `(Ref & ReadMask) [Comp] (Buffer & ReadMask)` 조건이 참일 때만 렌더링함. 통과 순서는 **스텐실 테스트 → 깊이 테스트**이며 결과에 따라 `Pass`(둘 다 성공), `Fail`(스텐실 실패), `ZFail`(스텐실 성공·깊이 실패) 연산(`Keep`, `Zero`, `Replace`, `IncrSat`, `DecrSat`, `Invert`, `IncrWrap`, `DecrWrap`)이 실행됨.
+* **Stencil Writer (마스크 평면 — 먼저 그려야 함, 예: Queue 2000):**
+
+```hlsl
+ColorMask 0        // 화면 색상은 기록하지 않음
+ZTest LEqual
+ZWrite Off         // 깊이 버퍼 미갱신
+Stencil {
+    Ref 1
+    Comp Always    // 항상 통과
+    Pass Replace   // 깊이도 통과하면 버퍼에 Ref(1) 기록
+    Fail Keep
+    ZFail Keep
+}
+
+```
+
+* **Stencil Reader (마스크 내부 대상 — 나중에 그림, 예: Queue 2200):**
+
+```hlsl
+Cull Back
+ZTest LEqual
+ZWrite On
+Stencil {
+    Ref 1
+    Comp Equal     // 마스크 안쪽만 표시 (바깥쪽만 표시하려면 NotEqual)
+    Pass Keep
+    Fail Keep
+    ZFail Keep
+}
+
+```
+
+* **실수 방지:** Writer가 Reader보다 RenderQueue 값이 작아 먼저 그려져야 하며, 배경(Bg)을 뒤에 둘 경우 Queue를 더 크게(예: 2400) 배치해 비교함.
+
+
+
+---
+
+### 2. [10강] Geometry 셰이더 (GS)
+
+* **파이프라인 위치 및 핵심 규칙:**
+* `Vertex Shader → (Tessellator) → Geometry Shader → Rasterizer → Fragment Shader` 순서로 실행됨.
+* VS는 정점 1개 단위, **GS는 Primitive(점 1 / 선 2 / 삼각형 3) 단위**로 호출됨 (Quad 1개 = 삼각형 2개 → GS 2회 실행).
+* **입력 도형은 자동 유지되지 않음:** GS에서 `stream.Append()` 하지 않으면 화면에서 사라짐.
+* **Triangle Strip 규칙:** 연속 정점 $N$개 출력 시 최대 $N-2$개 삼각형이 생성되며 GPU가 Winding을 교대 보정함. 독립된 면을 만들려면 반드시 `stream.RestartStrip()` 호출.
+* **출력 한계:** `[maxvertexcount(N)]`은 1회 호출 최대 정점 상한. D3D11/12 기준 1회 호출당 최대 1,024개의 32비트 성분 제한 (예: 정점당 `float4` 2개=8성분이면 최대 128정점).
+* **좌표 공간:** 위치·중심·법선 계산은 Object Space(`positionOS`)에서 끝내고, `Append` 직전에만 `TransformObjectToHClip(posOS)`로 Clip Space 변환.
+
+
+
+
+* **URP GS 필수 보일러플레이트:**
+
+```hlsl
+SubShader {
+    Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+    Pass {
+        Tags { "LightMode"="SRPDefaultUnlit" }
+        Cull Off
+        ZWrite On
+        HLSLPROGRAM
+        #pragma target 4.0
+        #pragma vertex vert
+        #pragma geometry geom
+        #pragma fragment frag
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+```
+
+* **실습 핵심 패턴 3가지:**
+1. **삼각뿔 확장 (Pyramid, `[maxvertexcount(12)]`):**
+* 무게중심: `centerOS = (p0 + p1 + p2) / 3.0;`
+* 면 법선 및 영면적 방어: `faceNormal = cross(p1 - p0, p2 - p0);` → `lenSq = dot(faceNormal, faceNormal); if (lenSq < 1e-10) return; faceNormal *= rsqrt(lenSq);`
+* 꼭짓점: `apexOS = centerOS + faceNormal * _Height;`
+* 밑면은 반대 Winding(`p0, p2, p1`)으로 출력 후 `RestartStrip()`, 측면 3개(`p0-p1-apex`, `p1-p2-apex`, `p2-p0-apex`) 각각 `RestartStrip()`.
+
+
+2. **실시간 풀잎 생성 (Grass, `[maxvertexcount(7)]`):**
+* **VS 텍스처 샘플링:** VS에는 픽셀 미분값이 없으므로 반드시 `SAMPLE_TEXTURE2D_LOD(_HeightMap, sampler_HeightMap, IN.uv, 0).r` 사용.
+* **접평면 축 생성:** `referenceAxis = abs(normalOS.y) < 0.95 ? float3(0,1,0) : float3(0,0,1);` → `axisX = normalize(cross(referenceAxis, normalOS));`, `axisZ = normalize(cross(normalOS, axisX));`
+* **회전 & 바람:** `angle = noise.y * 6.2831853 * _DirectionVariation;`, `sideOS = normalize(axisX * cos(angle) + axisZ * sin(angle));`, `phase = _Time.y * _WindSpeed + centerOS.x * 1.71 + centerOS.z * 1.27;`
+* **7정점 스트립:** 하단 2점(폭 100%, 굽힘 0) → 35% 높이 2점(폭 72%, 굽힘 0.25) → 72% 높이 2점(폭 35%, 굽힘 0.70) → 끝점 1점(폭 0, 굽힘 1.0) → 5개 삼각형 생성, 색상은 `lerp(_BottomColor, _TopColor, i / 6.0)`.
+
+
+3. **C# Grid 생성 & Bounds 확장:**
+* 정점 수가 65,535 초과 시 `mesh.indexFormat = IndexFormat.UInt32;` 설정.
+* GS가 생성한 기하가 카메라 가장자리에서 잘려 사라지는(컬링) 현상을 막기 위해 C#에서 `mesh.bounds`를 높이와 바람 반경만큼 수동 확장함.
+
+
+
+
+
+
+
+---
+
+### 3. [11강] Compute 셰이더 (CS)
+
+* **실행 구조 & 한계값 (SM 5.0 기준):**
+* 렌더링 파이프라인 밖에서 `Dispatch(kernel, gx, gy, gz)` 호출 시 독립 실행됨. 실행 전 `SystemInfo.supportsComputeShaders` 확인 필수 (WebGL 2.0 미지원).
+* 전체 스레드 수 = `Dispatch(gx, gy, gz)` × `[numthreads(tx, ty, tz)]`.
+* 한계: 그룹당 최대 스레드 $X \times Y \times Z \le 1024$ (Z 최대 64), Dispatch 차원당 최대 65,535, `groupshared` 최대 32KB.
+* 권장 그룹 크기: 64의 배수 (1D `(64,1,1)`, 2D `(8,8,1)`, 3D `(4,4,4)`).
+
+
+
+
+* **System Value 공식 (암기/계산 필수):**
+* `SV_GroupID`: 현재 그룹 인덱스 $(0 \sim G-1)$
+* `SV_GroupThreadID`: 그룹 내 로컬 스레드 인덱스 $(0 \sim T-1)$
+* `SV_GroupIndex` (1차원 평탄화): $z \cdot (\text{dimX} \cdot \text{dimY}) + y \cdot \text{dimX} + x$
+* `SV_DispatchThreadID` (전체 고유 인덱스): $\text{SV\_GroupID} \times \text{numthreads} + \text{SV\_GroupThreadID}$ (성분별 곱셈).
+
+
+
+
+* **C# 연동 표준 6단계 (GraphicsBuffer & RenderTexture):**
+
+```csharp
+// 1) GraphicsBuffer (Unity 6.3 권장 — ComputeBuffer 대체)
+int kernelA = cs.FindKernel("KernelFunction_A");
+var buf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, sizeof(int));
+cs.SetBuffer(kernelA, "intBuffer", buf); // Kernel마다 별도 바인딩 필수!
+cs.SetInt("intValue", 1);                // 상수 변수는 모든 Kernel 공유
+cs.Dispatch(kernelA, gx, 1, 1);
+buf.GetData(resultArray);                // GPU → CPU 동기 복사
+// OnDestroy()에서 반드시 buf?.Release(); (미해제 시 GPU 메모리 누수)
+
+// 2) RenderTexture (RWTexture2D 연동)
+var rt = new RenderTexture(512, 512, 0, GraphicsFormat.R8G8B8A8_UNorm);
+rt.enableRandomWrite = true;             // 반드시 Create() 전에 true!
+rt.Create();
+cs.GetKernelThreadGroupSizes(kernelA, out uint tx, out uint ty, out uint tz);
+cs.SetTexture(kernelA, "textureBuffer", rt);
+quadRenderer.material.SetTexture("_BaseMap", rt); // URP는 _MainTex 아닌 _BaseMap
+int gx = Mathf.CeilToInt(rt.width / (float)tx);
+int gy = Mathf.CeilToInt(rt.height / (float)ty);
+cs.Dispatch(kernelA, gx, gy, 1);
+// OnDestroy()에서 rt?.Release();
+
+```
+
+* **HLSL 텍스처 쓰기 & 트러블슈팅:**
+* 반드시 `textureBuffer.GetDimensions(width, height);` 후 `if (id.x >= width || id.y >= height) return;` 범위 검사 추가.
+* **화면이 검정:** `enableRandomWrite = true` 누락 또는 `Create()` 이후 설정.
+* **화면이 분홍:** URP/Unlit 셰이더 미적용.
+* **그라데이션이 너무 밝음:** URP 기본 Linear 공간에서 감마 출력이 겹쳐 발생 → `SRGBToLinear(v)`로 보정 저장.
+* **방향이 회전됨:** Plane 대신 기본 **Quad** 사용 (Unity UV 원점 `(0,0)`은 왼쪽 아래).
+
+
+
+
+
+---
+
+### 4. [12강] 군집 시뮬레이션 (Boids)
+
+* **3대 기본 규칙 + 2대 확장 규칙 공식:**
+
+| 행동 클래스 | 핵심 공식 / 동작 | 이웃 없을 때 반환 |
+| --- | --- | --- |
+| **BoidSeparation** (분리) | 회피 반경(`neighborRadius * 0.5`) 내 이웃에 대해 $\sum(\text{pos\_self} - \text{pos\_item}) / n_{\text{avoid}}$ | `Vector3.zero` |
+| **BoidAlignment** (정렬) | $\sum(\text{item.forward}) / \text{context.Count}$ | `agent.transform.forward` |
+| **BoidCohesion** (결합) | $(\sum \text{item.position} / \text{context.Count}) - \text{pos\_self}$ | `Vector3.zero` |
+| **BoidSteeredCohesion** | 결합 벡터를 `Vector3.SmoothDamp(forward, coh, ref agent.smoothVelocity, smoothTime)`으로 감쇠 보간 | `Vector3.zero` |
+| **BoidStayInSphere** | `t = (flockPos - selfPos).magnitude / radius`, $t < 0.9$면 `zero`, 이상이면 `centerOffset * t * t` | (이웃 무관) |
+
+* **설계 & 최적화 핵심 포인트:**
+* **추상화:** `public abstract class BoidBehavior : MonoBehaviour`를 상속받아 `CalculateMove(Boid agent, List<Transform> context, FlockMgr flock)` 구현. `BoidBehaviorController`도 `BoidBehavior`를 상속하며 각 행동 결과에 `weight`를 곱한 뒤 크기를 `weight` 이하로 클램핑하여 합산.
+* **개체(Boid) 세팅:** `[RequireComponent(typeof(SphereCollider))]`, `[RequireComponent(typeof(Rigidbody))]` (`isKinematic = true`, `useGravity = false`), 레이어는 `Boid` 지정. 자식 Visual 오브젝트에는 Collider를 붙이지 말 것(중복 이웃 오인식).
+* **회전 및 이동:** `Quaternion.LookRotation(velocity)` + `Quaternion.Slerp(transform.rotation, look, turn * Time.deltaTime)` 후 `transform.position += velocity * Time.deltaTime;`.
+* **GC 없는 이웃 탐색 & FOV 필터:** `FlockMgr.Update()`에서 매 프레임 `Physics.SyncTransforms()` 호출 후, 고정 배열 `Collider[64]`를 쓰는 `Physics.OverlapSphereNonAlloc(pos, neighborRadius, hits, boidLayer, QueryTriggerInteraction.Ignore)` 사용. 자기 자신 제외 후 `Vector3.Angle(fwd, toOther) > fieldOfView * 0.5f`이면 사각지대로 제외.
+* **속도 제한:** `move *= driveFactor;` 후 `sqrMagnitude`로 `maxSpeed` 초과 시 자르고, `minSpeed` 미만 시(0벡터면 `forward`) 최저 속도로 유지.
+
+
+
+
+
+---
+
+### 5. [13강] GPU 기반 대규모 개체 렌더링 (GPU Instancing)
+
+* **핵심 개념 구분:**
+* **Draw Call:** GPU에 메시 그리기를 지시하는 API 호출 1회.
+* **SetPass Call:** 셰이더 패스·렌더 상태 변경 명령 (Draw Call보다 비용 큼).
+* **SRP Batcher:** Draw Call 횟수는 유지되지만 머티리얼 데이터 상수 버퍼를 유지해 **CPU 준비(SetPass) 비용**을 감소시킴.
+* **GPU Instancing:** 동일 메시·동일 머티리얼의 여러 개체를 **Draw Call 1회**로 묶어 그리며, 셰이더가 `SV_InstanceID`로 인스턴스별 행렬·색상을 읽음.
+
+
+* **URP HLSL GPU Instancing 필수 매크로 5종 세트:**
+
+```hlsl
+#pragma multi_compile_instancing  // ① 머티리얼 Enable GPU Instancing 활성화
+
+UNITY_INSTANCING_BUFFER_START(KnightProps) // ② 인스턴스별 속성 버퍼 (UnityPerMaterial 밖!)
+    UNITY_DEFINE_INSTANCED_PROP(half4, _BaseColor)
+UNITY_INSTANCING_BUFFER_END(KnightProps)
+
+struct Attributes {
+    float3 positionOS : POSITION;
+    float2 uv         : TEXCOORD0;
+    UNITY_VERTEX_INPUT_INSTANCE_ID // ③ 입력 구조체에 인스턴스 ID
+};
+
+struct Varyings {
+    float4 positionHCS : SV_POSITION;
+    float2 uv          : TEXCOORD0;
+    UNITY_VERTEX_INPUT_INSTANCE_ID // 프래그먼트 전달용
+};
+
+Varyings vert(Attributes IN) {
+    Varyings OUT;
+    UNITY_SETUP_INSTANCE_ID(IN);         // ④ VS 시작 시 설정
+    UNITY_TRANSFER_INSTANCE_ID(IN, OUT); // FS로 전달
+    OUT.positionHCS = TransformObjectToHClip(IN.positionOS);
+    OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
+    return OUT;
+}
+
+half4 frag(Varyings IN) : SV_Target {
+    UNITY_SETUP_INSTANCE_ID(IN);         // ⑤ FS 시작 시 설정
+    half4 col = UNITY_ACCESS_INSTANCED_PROP(KnightProps, _BaseColor);
+    return col;
+}
+
+```
+
+* **인스턴싱이 깨지는 대표 원인 (시험 단골 함정):**
+* `renderer.material.SetColor(...)` 호출 → 머티리얼 복사본 생성으로 배칭 붕괴! 반드시 `renderer.sharedMaterial` 유지 + **`MaterialPropertyBlock (MPB)`** 사용 (`mpb.SetColor("_BaseColor", color); r.SetPropertyBlock(mpb);`).
+* **URP 우선순위 주의:** 모든 프로퍼티가 `UnityPerMaterial` CBUFFER에 있으면 SRP Batcher가 우선 적용됨. GameObject에서 GPU Instancing을 쓰려면 속성을 인스턴싱 버퍼로 빼서 SRP Batcher 비호환 상태로 만들거나 MPB를 사용해야 함 (반대로 SRP Batcher 모드에서는 `r.SetPropertyBlock(null)`로 MPB 해제 필수).
+* `SkinnedMeshRenderer`는 기본 GPU Instancing 미지원 (대안: VAT + `RenderMeshInstanced`, 혹은 `RenderMeshIndirect` + Compute Shader).
+
+
+
+
+
+---
+
+### 6. [14강] 실시간 그래픽스 최적화 & 컬러 스페이스
+
+* **컬러 스페이스 (Gamma vs Linear):**
+* **원리:** 사람은 어두운 영역에 민감해 8비트 단계를 어두운 쪽에 몰아 저장($x^{1/2.2}$ 감마 인코딩)하고, 모니터가 $x^{2.2}$로 출력해 상쇄함.
+* **Linear 워크플로 (URP 기본):** `저장(색 텍스처·화면) = 감마(sRGB)`, `계산(조명·블렌딩) = 선형(Linear)`.
+* **sRGB 체크 기준:** "사람이 색으로 보는가?"
+* **ON:** Base Map(Albedo), Sprite, UI
+* **OFF (필수):** Normal Map, Metallic, Smoothness, Occlusion, Height, Mask, LUT (켜져 있으면 0.5가 약 0.21로 어둡게 왜곡됨).
+
+
+
+
+
+
+* **측정 도구 4종 & 병목 판별:**
+* 목표 프레임 시간: 60fps = **16.6ms**, 30fps = **33.3ms**.
+* **Game Stats:** Batches, Saved by batching, SetPass calls, Tris/Verts 빠른 비교.
+* **Profiler (`Highlights` + `CPU Timeline`):** CPU Active Time 초과 → CPU 병목(드로우콜·스크립트), GPU Time 초과 또는 Main Thread의 `Gfx.WaitForPresent` 대기 길어짐 → GPU 병목.
+* **Frame Debugger:** 드로우콜 단계별 확인 및 **`Batch cause`**(배치가 끊긴 이유) 진단.
+* **Rendering Debugger (`Rendering > Overdraw`):** GPU 오버드로 시각화.
+* **Render Graph Viewer:** Unity 6.3 URP 렌더 패스 및 리소스 흐름 확인.
+
+
+
+
+* **2D / 3D / 텍스처 최적화 핵심 체크리스트:**
+* **2D:** `Sprite Atlas`로 텍스처 교체 최소화, Sorting Layer / Order in Layer 정렬, Tilemap `Mode = SRP Batch`, 오버드로 줄이기 위해 Sprite `Mesh Type = Tight`.
+* **3D:** 커스텀 HLSL 모든 숫자 프로퍼티를 `CBUFFER_START(UnityPerMaterial)` 안에 넣어 `SRP Batcher: compatible` 확인 (텍스처/샘플러는 밖), `GPU Resident Drawer` 활용(Forward+).
+* **텍스처 메모리 공식:** $\text{가로} \times \text{세로} \times \text{bpp} \div 8$ (밉맵 켜면 $\times \frac{4}{3}$, 약 +33%).
+* **압축 포맷:** PC(BC7 8bpp RGBA / BC1 4bpp RGB), 모바일(ASTC 4x4 8bpp / 6x6 3.56bpp / 8x8 2bpp, ETC2).
+* **임포트 3원칙:** 3D는 **Mipmap ON** / 2D·UI는 **Mipmap OFF**, Max Size는 화면 크기에 맞춤, **Read/Write OFF** (켜면 CPU 사본 생겨 메모리 2배).
+* **URP 채널 패킹:** R=Metallic, G=Occlusion, A=Smoothness (`sRGB OFF`)로 3장을 1장으로 통합.
+
+
+
+
+
+---
+
+## PART 2. 기말고사 출제 유형 및 예상 문제 분석
+
+강의 자료의 **실습 과제, Quiz 슬라이드, 핵심 정리** 패턴을 분석하면, 교수님은 단순 이론 암기보다 "특정 시각적 결과물 + 파라미터/모드 비교 스크린샷 + 핵심 HLSL/C# 코드 구현"을 요구하는 경향이 뚜렷합니다.
+
+### 출제 확률 최상위(S급) 예상 문제 5선
+
+#### 예상 1. [9강] 환경 매핑 + 노말 매핑(DX/GL 보정) 또는 스텐실 마스킹 응용
+
+* **예상 목표 A (포털 / 마스킹 창문):** Quad(Stencil Writer)를 통해 뒤쪽의 특정 오브젝트(Stencil Reader)만 보이게 하거나(`Comp Equal`), 반대로 Quad 영역만 뚫어 바깥만 보이게(`Comp NotEqual`) 구현. 혹은 벽 뒤에 가려진 오브젝트를 다른 색으로 보이게(`ZTest Greater` + `ZWrite Off`) 구현.
+* **예상 목표 B (재질 결합):** 구(Sphere)에 Diffuse Map + Normal Map(DX용을 GL처럼 `nTS.y = -nTS.y` 보정)을 적용하고, 계산된 월드 노말 `nWS`로 Cubemap 환경 반사(`reflect(-V, nWS)`)까지 합성하는 URP HLSL 셰이더 작성.
+* **제출 스크린샷 전략:** 마스크 적용 전/후 비교, `Comp Equal` vs `NotEqual` 비교, DX 보정 전/후 음영 방향이 뒤집힌 모습 비교를 나란히 캡처.
+
+
+
+#### 예상 2. [10강] Geometry Shader — Quad로 입체 도형 생성 (강의 Quiz 1 직접 연계!)
+
+* **예상 목표:** 10강 슬라이드 54p의 **Quiz 1("Quad를 배치하고 정육면체(Cube)를 렌더링하는 Geometry Shader 제작")** 또는 삼각뿔(Pyramid)/풀밭(Grass) 변형 과제(예: 삼각형을 사각뿔/기둥/꽃잎으로 확장, 시간 `_Time.y`에 따라 높이나 기울기가 변하는 애니메이션 추가).
+* **핵심 구현 포인트 (Quad → Cube 팁):**
+* Quad는 삼각형 2개로 구성되므로 GS가 2번 호출됨. 각 삼각형의 빗변(가장 긴 변)이나 정점을 기준으로 앞면·뒷면·측면을 생성하거나, 입력 삼각형 1개를 높이 `_Height`만큼 `faceNormal` 방향으로 압출(Extrude)하여 밑면 1 + 윗면 1 + 측면 3개(각 사각형=삼각형 2개) = 총 8개 삼각형(`[maxvertexcount(24)]` 이하)을 만들면 Quad 전체가 완벽한 직육면체/정육면체가 됨!
+* `Cull Off` 또는 Winding 순서 확인, 그리고 `RestartStrip()`을 면마다 정확히 호출하는 것이 핵심.
+
+
+* **제출 스크린샷 전략:** 원본 Quad(높이 0 또는 Wireframe)와 입체 확장 후 카메라를 돌린 3D 각도 스크린샷 + Inspector 프로퍼티 창.
+
+
+
+#### 예상 3. [11강] Compute Shader — 절차적 텍스처 패턴 생성 (강의 Quiz 1 직접 연계!)
+
+* **예상 목표:** 11강 마지막 슬라이드 **Quiz 1("8×8 체커보드 텍스처 생성")** 및 응용 패턴(원형/동심원 그라데이션, 시간에 따라 움직이는 파동/플라즈마 텍스처, Color Space `SRGBToLinear` 보정 비교, 혹은 `GraphicsBuffer`로 계산한 수치를 Console/오브젝트에 반영).
+* **체커보드 핵심 스니펫 (바로 사용 가능):**
+
+```hlsl
+#pragma kernel KernelFunction_C
+RWTexture2D<float4> textureBuffer;
+
+[numthreads(8, 8, 1)]
+void KernelFunction_C(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    textureBuffer.GetDimensions(width, height);
+    if (id.x >= width || id.y >= height) return;
+
+    uint2 cell = id.xy / 64; // 512 / 8 = 64px per cell
+    float v = ((cell.x + cell.y) % 2 == 0) ? 0.0 : 1.0;
+    textureBuffer[id.xy] = float4(v, v, v, 1.0);
+}
+
+```
+
+* **제출 스크린샷 전략:** Quad A(가로), Quad B(세로), Quad C(체커보드/응용 패턴)가 Game 뷰에 모두 선명하게 보이는 화면 + `OnDestroy` 메모리 해제 코드 포함.
+
+
+
+#### 예상 4. [12강] Boids 군집 시뮬레이션 — 새로운 `BoidBehavior` 추가 구현
+
+* **예상 목표:** 12강 클래스 다이어그램(슬라이드 11p)에 이름만 등장하고 실습 코드는 생략되었던 **`BoidSeekTarget`(타깃 추적)** 또는 **`BoidAvoidObstacles`(장애물 회피)** 를 `BoidBehavior` 추상 클래스를 상속해 직접 구현하고, `BoidBehaviorController`에 연결해 새 떼가 타깃을 쫓아가거나 기둥을 피하는 장면 제작.
+* **핵심 구현 스니펫 (확장 대비용):**
+* **BoidSeekTarget:** `if (flock.target == null) return Vector3.zero; return (flock.target.position - agent.transform.position).normalized;`
+* **BoidAvoidObstacles:** `Physics.SphereCast(agent.transform.position, radius, agent.transform.forward, out RaycastHit hit, avoidDist, obstacleLayer)` 충돌 시 `hit.normal` 또는 반사/회피 방향 반환.
+
+
+* **제출 스크린샷 전략:** Scene 뷰에서 영역/이웃/타깃(또는 장애물)과 새 떼의 흐름이 잘 보이는 구도 + `FlockMgr`와 `BoidBehaviorController` Inspector 설정이 보이게 캡처.
+
+
+
+#### 예상 5. [13강 + 14강 통합] 대규모 개체 렌더링 & 최적화 전/후 성능 비교
+
+* **예상 목표:** 동일 메시 수천 개(예: 1,600개 이상)를 배치하고 **① 일반/인스턴싱 OFF ② SRP Batcher ③ GPU Instancing(+MPB 개체별 색상)** 모드를 구현하여, **Game Stats / Profiler / Frame Debugger** 스크린샷으로 `Batches`, `SetPass calls`, `Saved by batching`, `Batch cause` 차이를 증명. (추가로 2D Sprite Atlas + Tight Mesh Overdraw 비교나 텍스처 채널 패킹·sRGB 비교가 나올 수도 있음.)
+* **제출 스크린샷 전략:** 반드시 **Game 뷰 우측 상단 `Stats` 창**과 **Frame Debugger (`SRP Batch` vs `Draw Mesh Instanced` 및 `Batch cause`)** 를 화면에 띄운 상태로 캡처해야 만점 근거가 됨.
+
+
+
+---
+
+### 시험장 당일 실전 체크리스트 (실수 방지용)
+
+1. **프로젝트 생성 확인:** Unity 6.3 LTS **Universal 3D (URP)** 템플릿 사용, `Project Settings > Player > Color Space = Linear` 확인.
+
+
+2. **URP 셰이더 핑크 화면 대처:** Built-in `_MainTex` 대신 `_BaseMap`, `SubShader`에 `"RenderPipeline"="UniversalPipeline"` 태그, `Core.hlsl` 경로 오타 확인.
+
+
+3. **리소스 누수 감점 방어:** Compute Shader의 `GraphicsBuffer`, `RenderTexture` 및 동적 생성 `Material`은 반드시 `OnDestroy()`에서 `.Release()` 또는 `Destroy()` 호출.
+
+
+4. **스크린샷 필수 요소:** 결과물(Game/Scene 뷰) + 핵심 파라미터가 드러난 **Inspector** + (최적화/인스턴싱 문제라면) **Stats / Frame Debugger / Console 로그**가 잘리지 않게 함께 캡처.
+
+
+
+특정 강의(예: **10강 Quad→Cube Geometry Shader 완성 코드**나 **12강 장애물 회피/타깃 추적 BoidBehavior 완성 코드**)를 미리 연습용 전체 소스로 만들어 두고 싶다면 바로 알려줘!
