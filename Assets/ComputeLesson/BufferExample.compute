@@ -1,0 +1,19 @@
+#pragma kernel KernelFunction_A
+#pragma kernel KernelFunction_B
+
+RWStructuredBuffer<int> intBuffer;
+int intValue;
+
+[numthreads(4, 1, 1)]
+void KernelFunction_A(uint3 groupThreadID : SV_GroupThreadID)
+{
+    // 그룹 안의 스레드 4개가 각각 버퍼의 한 요소를 기록한다.
+    intBuffer[groupThreadID.x] = (int)groupThreadID.x * intValue;
+}
+
+[numthreads(4, 1, 1)]
+void KernelFunction_B(uint3 groupThreadID : SV_GroupThreadID)
+{
+    // Kernel A가 기록한 값에 1을 더한다.
+    intBuffer[groupThreadID.x] += 1;
+}

@@ -1,0 +1,42 @@
+#pragma kernel KernelFunction_A
+#pragma kernel KernelFunction_B
+#pragma kernel KernelFunction_C
+
+RWTexture2D<float4> textureBuffer;
+
+[numthreads(8, 8, 1)]
+void KernelFunction_A (uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+	// SV_DispatchThreadID = SV_GroupID * numthreads + SV_GroupThreadID
+	uint width, height;
+	textureBuffer.GetDimensions(width, height);
+	// 텍스처 범위를 넘는 Thread는 종료
+	if (dispatchThreadID.x >= width ||
+	dispatchThreadID.y >= height) return;
+	float v = (float)dispatchThreadID.x / width; // 0 ~ 1
+	textureBuffer[dispatchThreadID.xy] = float4(v, v, v, 1);
+}
+
+[numthreads(8, 8, 1)]
+void KernelFunction_B (uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+	uint width, height;
+	textureBuffer.GetDimensions(width, height);
+	if (dispatchThreadID.x >= width ||
+	dispatchThreadID.y >= height) return;
+	float v = (float)dispatchThreadID.y / height;
+	textureBuffer[dispatchThreadID.xy] = float4(v, v, v, 1);
+}
+
+[numthreads(8, 8, 1)]
+void KernelFunction_C (uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+	uint width, height;
+	textureBuffer.GetDimensions(width, height);
+	if (dispatchThreadID.x >= width ||
+	dispatchThreadID.y >= height) return;
+	// Convert pixel coordinates to one of eight cells on each axis.
+	uint2 cell = dispatchThreadID.xy * 8u / uint2(width, height);
+	float v = (cell.x + cell.y) % 2u;
+	textureBuffer[dispatchThreadID.xy] = float4(v, v, v, 1);
+}

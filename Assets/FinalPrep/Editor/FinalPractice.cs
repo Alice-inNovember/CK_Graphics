@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 
 // 완성 씬에서 시작할 때도 재질, 실습용 셰이더와 Compute 커널은 회차별로 복제한다.
 // 같은 C# 형식을 두 번 선언할 수 없으므로 컴포넌트 스크립트는 공통으로 사용한다.
-public static class FinalPractice
+public static partial class FinalPractice
 {
     const string Menu = "Tools/기말고사/";
     const string Root = "Assets/FinalPrep/";
@@ -154,7 +154,7 @@ public static class FinalPractice
             }
         }
 
-        Shader LocalShader(Shader source)
+        Shader LocalShader(Shader source, bool checkCompilation = true)
         {
             if (!source) throw new InvalidOperationException("셰이더를 찾지 못했습니다.");
             string path = AssetDatabase.GetAssetPath(source);
@@ -169,7 +169,7 @@ public static class FinalPractice
             File.WriteAllText(destination, code.Replace(declaration, $"Shader \"{name}\""));
             AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(destination);
-            if (!shader || ShaderUtil.ShaderHasError(shader))
+            if (!shader || (checkCompilation && ShaderUtil.ShaderHasError(shader)))
                 throw new InvalidOperationException($"실습 셰이더 컴파일 실패. {path}");
             copies.Add(source, shader);
             return shader;
@@ -186,11 +186,17 @@ public static class FinalPractice
             return material;
         }
 
-        public Material MakeMaterial(string name, string shaderName)
+        public Material MakeMaterial(string name, string shaderName, bool checkCompilation = true)
         {
-            var material = new Material(LocalShader(Shader.Find(shaderName))) { name = name };
+            var material = new Material(LocalShader(Shader.Find(shaderName), checkCompilation)) { name = name };
             AssetDatabase.CreateAsset(material, $"{folder}/{name}.mat");
             return material;
+        }
+
+        public void SaveMesh(Mesh mesh, string name)
+        {
+            mesh.name = name;
+            AssetDatabase.CreateAsset(mesh, $"{folder}/{name}.asset");
         }
 
         public ComputeShader CopyProgram(ComputeShader source)
